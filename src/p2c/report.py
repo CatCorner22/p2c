@@ -7,7 +7,7 @@ from pathlib import Path
 import re
 
 from p2c.guardrails import DISCLAIMER, validate_payload
-from p2c.models import EvidenceTier, InterviewerActLabel, RedFlagPriority
+from p2c.models import ConversationSetting, EvidenceTier, InterviewerActLabel, Metric, RedFlagPriority
 from p2c.util import fmt_ts
 
 
@@ -46,7 +46,7 @@ def _sources() -> list[str]:
     return list(dict.fromkeys(re.findall(r"https?://[^)\s]+", path.read_text(encoding="utf-8"))))
 
 
-def _metric_map(result) -> dict[str, object]:
+def _metric_map(result) -> dict[str, Metric]:
     return {metric.name: metric for metric in result.metrics}
 
 
@@ -58,8 +58,10 @@ def _is_transcript_only(result) -> bool:
 def _render_track_b(lines: list[str], result) -> None:
     """Render conduct/process tables independently of the graded findings."""
     metrics = _metric_map(result)
-    lines += ["## Track B — Interview Conduct & Process", "", "### Escalation timeline",
-              "| Phase | Start | End | Basis |", "|---|---:|---:|---|"]
+    lines += ["## Track B — Interview Conduct & Process", "",
+              f"Declared conversation setting: `{result.session.conversation_setting.value}`. "
+              "The engine does not infer the setting from question form.", "",
+              "### Escalation timeline", "| Phase | Start | End | Basis |", "|---|---:|---:|---|"]
     for span in result.escalation.phases:
         lines.append(
             f"| {span.phase.value} | {fmt_ts(span.start_ms)} | {fmt_ts(span.end_ms)} | {_esc(span.basis)} |"
@@ -111,6 +113,67 @@ def _render_track_b(lines: list[str], result) -> None:
             lines.append(f"| {label} | {response_counts[label]} |")
     else:
         lines.append("| not available | 0 |")
+
+    lines += [
+        "", "### Multi-turn interaction sequences",
+        "These rows describe observable turn structure. They do not assess credibility, "
+        "truthfulness, diagnosis, or hidden emotion.", "",
+        "| Kind | Time | Outcome | Utterances | Added lexical material | Observable basis | Alternatives |",
+        "|---|---|---|---|---|---|---|",
+    ]
+    if result.interaction_sequences:
+        for sequence in result.interaction_sequences:
+            lines.append(
+                f"| {sequence.kind.value} | {fmt_ts(sequence.start_ms)}–{fmt_ts(sequence.end_ms)} | "
+                f"{sequence.outcome.value} | {_esc(', '.join(sequence.utterance_ids))} | "
+                f"{_esc(', '.join(sequence.added_language) or 'none detected')} | "
+                f"{_esc(sequence.observable_basis)} | "
+                f"{_esc('; '.join(sequence.alternative_explanations))} |"
+            )
+    else:
+        lines.append("| none coded | not available | not available | not available | "
+                     "not available | No qualifying sequence was detected. | not available |")
+
+    lines += [
+        "", "### Interaction conditions relevant to interpretation",
+        "Only declared metadata, explicit on-record self-reports, and observable interaction "
+        "events appear here. These are context for human review, not psychological findings.", "",
+        "| Category | Label | Source | Time | Quote | What the record supports | What it does not support | Alternatives |",
+        "|---|---|---|---|---|---|---|---|",
+    ]
+    if result.interaction_conditions:
+        for condition in result.interaction_conditions:
+            lines.append(
+                f"| {condition.category.value} | {_esc(condition.label)} | "
+                f"{condition.source.value} | {fmt_ts(condition.start_ms)} | "
+                f"{_esc(condition.verbatim_quote or 'not recorded')} | "
+                f"{_esc(condition.can_conclude)} | {_esc(condition.cannot_conclude)} | "
+                f"{_esc('; '.join(condition.alternative_explanations))} |"
+            )
+    else:
+        lines.append("| none coded | none coded | not available | not available | not available | "
+                     "No qualifying condition was supplied or observed. | No absence inference is "
+                     "permitted. | not available |")
+
+    if result.session.conversation_setting is ConversationSetting.CROSS_EXAMINATION:
+        restricted = sum(InterviewerActLabel.ANSWER_RESTRICTION in act.labels
+                         for act in result.interviewer_acts)
+        challenges = sum(bool({InterviewerActLabel.EVIDENCE_CHALLENGE,
+                               InterviewerActLabel.IMPEACHMENT_CHALLENGE} & set(act.labels))
+                         for act in result.interviewer_acts)
+        lines += [
+            "", "### Cross-examination context",
+            "Leading, declarative, agreement-seeking, and controlled questions can be "
+            "procedurally ordinary in cross-examination. Counts describe answer format and "
+            "provenance pressure; they are not misconduct or credibility scores.", "",
+            "| Observable | Count |", "|---|---:|",
+            f"| Challenge turns | {challenges} |",
+            f"| Explicit answer-restriction turns | {restricted} |",
+            f"| Leading question turns | {counts.get('LEADING', 0)} |",
+            f"| Declarative question turns | {counts.get('DECLARATIVE_QUESTION', 0)} |",
+            f"| Agreement-tag turns | {counts.get('AGREEMENT_TAG', 0)} |",
+            f"| Prior-statement confirmation turns | {counts.get('PRIOR_STATEMENT_CONFIRMATION', 0)} |",
+        ]
 
     interruptions = metrics.get("interviewer_interruptions")
     denial_interruptions = sum(

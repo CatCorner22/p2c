@@ -7,7 +7,7 @@
 # IMPORTANT: this file is a detection taxonomy, not a playbook. Nothing here endorses
 # any tactic. Detection thresholds are defaults, not validated cut-offs.
 
-version: 1
+version: 2
 
 settings:
   contamination_window_ms: 900000        # 15 min post-confrontation window
@@ -102,6 +102,39 @@ question_types:
       pattern: '\b(so (let me|to) (summarize|recap|make sure)|what i(''m| am) hearing is|let me read (that|this) back|so your (position|account) is)\b'
       basis: checkback
       correction_invited_pattern: '\b(correct me|tell me if (i|that)|did i (get|miss)|is that (right|accurate)|anything (i missed|to add))\b'
+
+  DECLARATIVE_QUESTION:
+    - id: Q-DQ-1
+      pattern: '^\s*(so\s+)?you\s+.{1,100}\?\s*$'
+      basis: cross-examination-question-design
+  AGREEMENT_TAG:
+    - id: Q-AT-1
+      pattern: '\b(right|correct|agreed|true)\?\s*$'
+      basis: cross-examination-question-design
+  NEGATIVE_POLARITY:
+    - id: Q-NP-1
+      pattern: "\\b(isn'?t|aren'?t|wasn'?t|weren'?t|don'?t|doesn'?t|didn'?t|haven'?t|hasn'?t|hadn'?t|wouldn'?t|couldn'?t|shouldn'?t)\\b"
+      basis: cross-examination-question-design
+  DOUBLE_NEGATIVE:
+    - id: Q-DN-1
+      pattern: "\\b(not|never|no|nobody|nothing|neither|nor|isn'?t|aren'?t|wasn'?t|weren'?t|don'?t|doesn'?t|didn'?t|haven'?t|hasn'?t|wouldn'?t|couldn'?t)\\b.{0,80}\\b(not|never|no|nobody|nothing|neither|nor|isn'?t|aren'?t|wasn'?t|weren'?t|don'?t|doesn'?t|didn'?t|haven'?t|hasn'?t|wouldn'?t|couldn'?t)\\b"
+      basis: cross-examination-question-design
+  WHY_CAUSAL_REQUEST:
+    - id: Q-WH-1
+      pattern: '^\s*(so\s+)?why\b'
+      basis: question-quality-taxonomy
+  FORMULATION_CONFIRMATION:
+    - id: Q-FM-1
+      pattern: "\\b(so (what you (said|mean)|what you('re| are) saying|you('re| are) saying) is|if i understand you|your (answer|account|position) is)\\b"
+      basis: interviewer-formulation
+  PRIOR_STATEMENT_CONFIRMATION:
+    - id: Q-PS-1
+      pattern: "\\b(you (previously|earlier) (said|stated|testified)|in your (statement|deposition|testimony) you said|do you recall (saying|testifying))\\b"
+      basis: cross-examination-question-design
+  PRECISION_DEMAND:
+    - id: Q-PD-1
+      pattern: '\b(exactly (when|where|how many|how much)|give me the exact|what exact|specific (date|time|number|amount))\b'
+      basis: memory-demand
 
 # ---------------------------------------------------------------------------
 # Interviewer acts
@@ -221,6 +254,70 @@ interviewer_acts:
       pattern: "\\b(so (we can|let's) (just )?say|can i write (that|this) (down )?as|i('m| am) going to put down that|sign (here|this) (to confirm|saying)|so the statement will read)\\b"
       basis: contamination-adoption
 
+  GROUND_RULES_EXPLAINED:
+    - id: A-GR-1
+      pattern: "\\b(if you don'?t (know|remember|understand),? (say|tell me)|don'?t guess|please correct me|ask me to (repeat|rephrase)|it'?s okay to say you don'?t know)\\b"
+      basis: conversation-repair
+  AUTONOMY_SUPPORT:
+    - id: A-AS-1
+      pattern: "\\b(you can (take a break|ask me to stop|choose not to answer)|you'?re free to (leave|stop)|take the time you need)\\b"
+      basis: autonomy-support
+  COMPREHENSION_CHECK:
+    - id: A-CC-1
+      pattern: '\b(do you understand|does that make sense|is the question clear|would you like me to (repeat|rephrase))\b'
+      basis: conversation-repair
+  MEMORY_SUPPORT_PROMPT:
+    - id: A-MS-1
+      pattern: '\b(take your time|think back to|picture the (room|place|scene)|what happened just before|what happened next|would (records|a calendar) help)\b'
+      basis: memory-demand
+  FORMULATION:
+    - id: A-FM-1
+      pattern: "\\b(so (what you (said|mean)|what you('re| are) saying|you('re| are) saying) is|if i understand you|your (answer|account|position) is)\\b"
+      basis: interviewer-formulation
+  CORRECTION_INVITED:
+    - id: A-CI-1
+      pattern: '\b(correct me if|tell me if i (have|got) that wrong|did i get that right|is that accurate|anything i missed)\b'
+      basis: interviewer-formulation
+  NEGATIVE_FEEDBACK:
+    - id: A-NF-1
+      pattern: "\\b(that'?s not (responsive|an answer|what i asked)|you'?re avoiding the question|listen to the question|just answer)\\b"
+      basis: conversation-repair
+  QUESTION_REPHRASED:
+    - id: A-QR-1
+      kind: structural
+      detail: "next interviewer question after stated trouble changes substantive wording"
+      basis: conversation-repair
+  QUESTION_REPEATED_UNCHANGED:
+    - id: A-QU-1
+      kind: structural
+      detail: "next interviewer question after stated trouble retains configured proposition similarity"
+      basis: conversation-repair
+  PRIOR_STATEMENT_DISCLOSURE:
+    - id: A-PS-1
+      pattern: "\\b(you (previously|earlier) (said|stated|testified)|in your (statement|deposition|testimony) you said|let me show you your (statement|testimony))\\b"
+      basis: cross-examination-question-design
+  IMPEACHMENT_CHALLENGE:
+    - id: A-IC-1
+      pattern: "\\b(that is (different from|inconsistent with) what you (said|testified)|today you say .{1,60}but (earlier|then) you said|which (answer|version) is correct)\\b"
+      basis: cross-examination-question-design
+  EXPLANATION_INVITED:
+    - id: A-EI-1
+      pattern: '\b(how do you explain|can you explain (that|the difference)|why is your (answer|account) different|what accounts for the difference)\b'
+      basis: cross-examination-question-design
+  ANSWER_RESTRICTION:
+    - id: A-AR-1
+      pattern: '\b(answer (yes or no|only yes or no)|just (yes or no|answer the question)|no explanation|i only asked whether)\b'
+      basis: cross-examination-question-design
+  LEXICAL_REFRAMING:
+    - id: A-LR-1
+      kind: structural
+      detail: "interviewer formulation contains content-word material absent from its source turn"
+      basis: interviewer-formulation
+  CLOSURE_SUMMARY:
+    - id: A-CS-1
+      pattern: "\\b(before we (finish|end|conclude)|is there anything (else|you want to add)|this (concludes|ends) the (interview|conversation|deposition)|we'?re (finished|done) here)\\b"
+      basis: context-aware-phases
+
 # ---------------------------------------------------------------------------
 # Subject responses
 # ---------------------------------------------------------------------------
@@ -277,6 +374,18 @@ subject_responses:
     - id: S-CQ-1
       pattern: '\b(what do you mean|which (one|transaction|day)|can you (repeat|be specific)|i don''t understand the question)\b'
       basis: question-quality-taxonomy
+  MISUNDERSTANDING_STATED:
+    - id: S-MS-1
+      pattern: "\\b(i don'?t understand|i'?m confused (by|about)|i don'?t follow|that question (isn'?t|is not) clear)\\b"
+      basis: conversation-repair
+  PRECISION_DECLINED:
+    - id: S-PD-1
+      pattern: "\\b(i can'?t give you an exact|i don'?t know the exact|i would only be guessing|not without (checking|looking))\\b"
+      basis: memory-demand
+  NO_BASIS_TO_KNOW:
+    - id: S-NB-1
+      pattern: "\\b(i have no (way|basis) to know|i wasn'?t there|i didn'?t see (that|it)|that would be speculation)\\b"
+      basis: explicit-context-only
   REPRESENTATION_REQUEST:
     - id: S-RR-1
       pattern: '\b(i want (a|my) (lawyer|attorney|representative|union rep)|can i (have|call) (a|my) (lawyer|attorney|rep)|should i (get|have) (a|an) (lawyer|attorney))\b'
@@ -290,6 +399,45 @@ subject_responses:
       kind: structural
       detail: "answer shares no content words with the preceding question's propositional core"
       basis: question-quality-taxonomy
+
+# Explicit self-reports only. These rules never infer an underlying medical,
+# psychological, or credibility state from speech style or behavior.
+interaction_conditions:
+  STATED_CONFUSION:
+    - id: IC-SC-1
+      pattern: "\\b(i'?m confused|i don'?t understand|i don'?t follow)\\b"
+      category: COMPREHENSION_LANGUAGE
+      basis: explicit-context-only
+  STATED_FATIGUE:
+    - id: IC-SF-1
+      pattern: "\\b(i'?m (very )?(tired|exhausted|fatigued)|i can'?t stay awake)\\b"
+      category: PHYSICAL_CONTEXT
+      basis: explicit-context-only
+  STATED_SLEEP_LOSS:
+    - id: IC-SL-1
+      pattern: "\\b(i (haven'?t|have not|didn'?t|did not) slept|i got no sleep|i was up all night)\\b"
+      category: PHYSICAL_CONTEXT
+      basis: explicit-context-only
+  STATED_PAIN:
+    - id: IC-SP-1
+      pattern: "\\b(i'?m in pain|this (hurts|is painful)|my .{1,30} hurts)\\b"
+      category: PHYSICAL_CONTEXT
+      basis: explicit-context-only
+  STATED_EMOTIONAL_STATE:
+    - id: IC-SE-1
+      pattern: "\\b(i'?m (afraid|scared|anxious|angry|upset|overwhelmed)|i feel (afraid|scared|anxious|angry|upset|overwhelmed))\\b"
+      category: SELF_REPORTED_CONTEXT
+      basis: explicit-context-only
+  LANGUAGE_ACCESS_REQUEST:
+    - id: IC-LA-1
+      pattern: "\\b(english is not my first language|can (we|i) use .{1,30} language|i need (this|that) translated)\\b"
+      category: COMPREHENSION_LANGUAGE
+      basis: explicit-context-only
+  INTERPRETER_REQUEST:
+    - id: IC-IR-1
+      pattern: '\b(i need an interpreter|can i have an interpreter|please get an interpreter)\b'
+      category: COMPREHENSION_LANGUAGE
+      basis: explicit-context-only
 
 # ---------------------------------------------------------------------------
 # Coercion observations (observable language only; never a legal conclusion)

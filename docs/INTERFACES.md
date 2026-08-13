@@ -87,6 +87,13 @@ def analyze(session, cfg, questions, responses, interaction) -> tuple[
     GateResult, list[InterviewerAct], list[CoercionObservation],
     list[ProcessEvent], EscalationTimeline]
 
+# p2c/conversation.py  (G3 sequence layer)
+def analyze(session, cfg, questions, responses, acts, coercion) -> tuple[
+    list[InteractionSequence], list[InteractionCondition]]
+    """Codes repair, formulation, challenge, answer-change, and memory-demand
+    sequences. Conditions may come only from declared metadata, explicit self-report,
+    or observable interaction events; no diagnosis or credibility inference."""
+
 # p2c/claims.py  (G4)
 def extract(session, cfg, responses) -> list[Claim]
 
@@ -114,6 +121,14 @@ def route(result: AnalysisResult, cfg: EngineConfig) -> list[Finding]
 def analyze_session(session: Session, cfg: EngineConfig, *,
                     exhibits: list[Exhibit] | None = None,
                     asr_backend: str = "none") -> AnalysisResult
+def ingest_case(*, out, transcript, audio=None, plaud_json=None, summary=None) -> Path
+def verify_case(case: str | Path) -> dict[str, Path]
+def preserve_case_artifact(case, source, *, layer: str, kind: str) -> Path
+
+# p2c/serialization.py
+def dump_analysis(result: AnalysisResult) -> str
+def load_analysis(path: str | Path) -> AnalysisResult
+    """Strict, versioned JSON only; unknown fields and invalid enum values are rejected."""
 
 # p2c/report.py
 def render_markdown(result: AnalysisResult) -> str
@@ -130,6 +145,12 @@ def render_json(result: AnalysisResult) -> str      # guardrail-validated before
   `session.role_of(cluster) in {INTERVIEWER, SECOND_INTERVIEWER}`; a subject turn when
   role is `SUBJECT`. Unknown roles are analyzed for integrity only and excluded from
   conduct metrics, with a warning in the G2 gate.
+* `Session.conversation_setting` is manifest-declared and defaults to `unknown`; question
+  form must never be used to infer it. `Session.documented_context` contains typed
+  `DocumentedContextFactor` records with an explicit `ContextSource`.
+* `InteractionSequence` retains all involved utterance ids, outcome, lexical additions,
+  observable basis, and alternative explanations. `InteractionCondition` always states
+  both what can and what cannot be concluded.
 * Gate ids: `intake_integrity`, `verbatim_reconciliation`, `interaction_structure`,
   `tactic_coding`, `claims_provenance`, `evidence_collision`, `method_audit_report`.
 * No module prints to stdout except `cli.py`.

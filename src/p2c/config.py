@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
 import hashlib
-from pathlib import Path
 import re
+import sysconfig
+from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
 import yaml
@@ -30,6 +31,7 @@ class EngineConfig:
 
     def snapshot(self) -> dict[str, Any]:
         """Return a serializable configuration record used by audit/report layers."""
+
         def file_hash(path: Path) -> str:
             return hashlib.sha256(path.read_bytes()).hexdigest()
 
@@ -42,15 +44,20 @@ class EngineConfig:
             if isinstance(definition, dict)
         }
         policy = self.policy_pack or {}
-        policy_snapshot = None if not policy else {
-            "id": policy.get("policy_pack"),
-            "label": policy.get("label"),
-            "jurisdiction": policy.get("jurisdiction"),
-            "requirement_ids": [
-                item.get("id") for item in policy.get("requirements", [])
-                if isinstance(item, dict) and item.get("id")
-            ],
-        }
+        policy_snapshot = (
+            None
+            if not policy
+            else {
+                "id": policy.get("policy_pack"),
+                "label": policy.get("label"),
+                "jurisdiction": policy.get("jurisdiction"),
+                "requirement_ids": [
+                    item.get("id")
+                    for item in policy.get("requirements", [])
+                    if isinstance(item, dict) and item.get("id")
+                ],
+            }
+        )
         return {
             "taxonomy_version": self.taxonomy.get("version"),
             "settings": dict(self.settings),
@@ -59,7 +66,9 @@ class EngineConfig:
             "policy_pack": policy_snapshot,
             "config_dir": str(self.config_dir),
             "config_file_sha256": {
-                str(path): file_hash(path) for path in self.config_files if path.is_file()
+                str(path): file_hash(path)
+                for path in self.config_files
+                if path.is_file()
             },
         }
 
@@ -82,32 +91,51 @@ class EngineConfig:
                 patterns: list[tuple[str, re.Pattern[str]]] = []
                 if isinstance(rules, list):
                     for rule in rules:
-                        if not isinstance(rule, dict) or not isinstance(rule.get("pattern"), str):
+                        if not isinstance(rule, dict) or not isinstance(
+                            rule.get("pattern"), str
+                        ):
                             continue
                         try:
-                            patterns.append((str(rule.get("id", label)), re.compile(rule["pattern"], re.IGNORECASE)))
+                            patterns.append(
+                                (
+                                    str(rule.get("id", label)),
+                                    re.compile(rule["pattern"], re.IGNORECASE),
+                                )
+                            )
                         except re.error as exc:
-                            raise ValueError(f"Invalid pattern in {section}.{label}: {exc}") from exc
+                            raise ValueError(
+                                f"Invalid pattern in {section}.{label}: {exc}"
+                            ) from exc
                 result[str(label)] = patterns
         self._compiled_cache[section] = result
         return result
 
 
 def _default_config_dir() -> Path:
-    return Path(__file__).resolve().parents[2] / "config"
+    source_tree = Path(__file__).resolve().parents[2] / "config"
+    if (source_tree / "taxonomy.yaml").is_file():
+        return source_tree
+    installed = Path(sysconfig.get_path("data")) / "share" / "p2c" / "config"
+    return installed
 
 
 def _read_yaml(path: Path) -> dict[str, Any]:
     with path.open("r", encoding="utf-8") as handle:
         loaded = yaml.safe_load(handle) or {}
     if not isinstance(loaded, dict):
-        raise ValueError(f"Expected a mapping in {path}")
+        raise TypeError(f"Expected a mapping in {path}")
     return loaded
 
 
-def load_config(config_dir: str | Path | None = None, policy_pack: str | None = None) -> EngineConfig:
+def load_config(
+    config_dir: str | Path | None = None, policy_pack: str | None = None
+) -> EngineConfig:
     """Load taxonomy plus an optional named policy pack without network access."""
-    base = Path(config_dir).expanduser().resolve() if config_dir is not None else _default_config_dir()
+    base = (
+        Path(config_dir).expanduser().resolve()
+        if config_dir is not None
+        else _default_config_dir()
+    )
     taxonomy_path = base / "taxonomy.yaml"
     if not taxonomy_path.is_file():
         raise FileNotFoundError(f"Taxonomy configuration not found: {taxonomy_path}")
@@ -116,7 +144,11 @@ def load_config(config_dir: str | Path | None = None, policy_pack: str | None = 
     config_files = [taxonomy_path]
     if policy_pack:
         candidate = Path(policy_pack)
-        policy_path = candidate if candidate.suffix in {".yaml", ".yml"} else base / "policy_packs" / f"{policy_pack}.yaml"
+        policy_path = (
+            candidate
+            if candidate.suffix in {".yaml", ".yml"}
+            else base / "policy_packs" / f"{policy_pack}.yaml"
+        )
         if not policy_path.is_absolute():
             policy_path = base / policy_path
         if not policy_path.is_file():

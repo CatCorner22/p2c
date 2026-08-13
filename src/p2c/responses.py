@@ -26,6 +26,9 @@ _PRESSURE_QUESTION_TYPES = {
     QuestionType.ASSUMPTIVE,
     QuestionType.FORCED_CHOICE,
     QuestionType.NEGATIVE_TAG,
+    QuestionType.AGREEMENT_TAG,
+    QuestionType.NEGATIVE_POLARITY,
+    QuestionType.DOUBLE_NEGATIVE,
 }
 _BARE_AGREEMENTS = {
     "yes", "yeah", "yep", "yup", "right", "correct", "okay", "ok", "sure",
@@ -71,7 +74,6 @@ def classify(
     ``RESEARCH_ONLY`` input for any later derived metric.
     """
     responses: list[SubjectResponse] = []
-    question_by_id = {question.utterance_id: question for question in questions}
     utterance_by_id = {utterance.utterance_id: utterance for utterance in session.utterances}
     for utterance in sorted(session.utterances, key=lambda item: (item.start_ms, item.end_ms)):
         if not _subject(session, utterance):

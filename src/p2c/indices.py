@@ -12,7 +12,6 @@ def compute(session: Session, cfg: EngineConfig, questions, responses, acts, int
     nq = len(questions); na = len(acts); subject_turns = max(1, len(responses))
     q_count = lambda label: sum(label in q.question_types for q in questions)
     a_count = lambda label: sum(label in a.labels for a in acts)
-    by_name = {m.name: m for m in []}
     open_inv = _rate(q_count(QuestionType.OPEN_INVITATION), nq)
     uninterrupted = _rate(sum(1 for r in responses if SubjectResponseLabel.FREE_NARRATIVE in r.labels), subject_turns)
     clarification = _rate(q_count(QuestionType.CLARIFICATION), nq)
@@ -25,7 +24,6 @@ def compute(session: Session, cfg: EngineConfig, questions, responses, acts, int
     igi_cfg = cfg.indices.get("information_gathering_index", {}); igi_w = igi_cfg.get("weights", {})
     igi = sum(float(igi_w.get(k, 0)) * v for k, v in igi_components.items())
     interruption = len(interaction.get("interruptions", [])) / subject_turns
-    break_pressure = sum(any(x.value == "BREAK_REQUEST_DENIED" for x in getattr(c, "labels", [])) for c in [])
     ipi_components = {
         "accusation_rate": _rate(a_count(InterviewerActLabel.ACCUSATION), max(1, na)),
         "guilt_assertion_rate": _rate(a_count(InterviewerActLabel.GUILT_ASSERTION), max(1, na)),

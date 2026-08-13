@@ -9,7 +9,7 @@ def test_loads_taxonomy_and_compiles_patterns() -> None:
     cfg = load_config()
     assert cfg.settings["duration_reconciliation_tolerance_ms"] == 2000
     assert cfg.compiled("question_types")["OPEN_INVITATION"]
-    assert cfg.snapshot()["taxonomy_version"] == 1
+    assert cfg.snapshot()["taxonomy_version"] == 2
 
 
 def test_loads_named_policy_pack() -> None:

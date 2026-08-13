@@ -48,7 +48,8 @@ as "requires audio verification" — never as substantive findings.
 Defined in `src/p2c/models.py` (already written — treat as the contract; extend, do not
 rename). Key objects: `Session`, `Speaker`, `Utterance`, `QuestionAnalysis`,
 `InterviewerAct`, `SubjectResponse`, `CoercionObservation`, `Discrepancy`, `Claim`,
-`Exhibit`, `EvidenceLink`, `FactNode`, `Finding`, `GateResult`, `AnalysisResult`.
+`Exhibit`, `EvidenceLink`, `FactNode`, `InteractionSequence`, `InteractionCondition`,
+`DocumentedContextFactor`, `Finding`, `GateResult`, `AnalysisResult`.
 
 Evidence tiers (`EvidenceTier`): `OBSERVATION` > `MEASUREMENT` > `INFERENCE` >
 `RESEARCH_ONLY`.
@@ -61,7 +62,10 @@ Loaded from `config/taxonomy.yaml`. Enum names must match exactly.
 
 **Question types:** `OPEN_INVITATION`, `OPEN_PROBE`, `SPECIFIC_OPEN`, `CLOSED_FACTUAL`,
 `YES_NO`, `FORCED_CHOICE`, `LEADING`, `ASSUMPTIVE`, `MULTIPLE_QUESTION`, `NEGATIVE_TAG`,
-`HYPOTHETICAL`, `CLARIFICATION`, `SUMMARY_CHECKBACK`, `REPEATED_PROPOSITION`.
+`HYPOTHETICAL`, `CLARIFICATION`, `SUMMARY_CHECKBACK`, `REPEATED_PROPOSITION`,
+`DECLARATIVE_QUESTION`, `AGREEMENT_TAG`, `NEGATIVE_POLARITY`, `DOUBLE_NEGATIVE`,
+`WHY_CAUSAL_REQUEST`, `FORMULATION_CONFIRMATION`, `PRIOR_STATEMENT_CONFIRMATION`,
+`PRECISION_DEMAND`.
 
 **Interviewer acts:** `RAPPORT`, `PROCEDURAL_EXPLANATION`, `OPEN_ACCOUNT_REQUEST`,
 `ACTIVE_LISTENING`, `VERIFIABILITY_PROMPT`, `EVIDENCE_DISCLOSURE`, `EVIDENCE_CHALLENGE`,
@@ -71,12 +75,18 @@ Loaded from `config/taxonomy.yaml`. Enum names must match exactly.
 `TOPIC_SHIFT`, `STRATEGIC_SILENCE`, `AUTHORITY_PRESSURE`, `THIRD_PARTY_REFERENCE`,
 `UNNAMED_WITNESS_REFERENCE`, `TIME_PRESSURE`, `COGNITIVE_LOAD_DEMAND`,
 `INTERVIEWER_SUMMARY_ADOPTION_REQUEST`.
+Additional repair, support, and cross-examination labels are `GROUND_RULES_EXPLAINED`,
+`AUTONOMY_SUPPORT`, `COMPREHENSION_CHECK`, `MEMORY_SUPPORT_PROMPT`, `FORMULATION`,
+`CORRECTION_INVITED`, `NEGATIVE_FEEDBACK`, `QUESTION_REPHRASED`,
+`QUESTION_REPEATED_UNCHANGED`, `PRIOR_STATEMENT_DISCLOSURE`, `IMPEACHMENT_CHALLENGE`,
+`EXPLANATION_INVITED`, `ANSWER_RESTRICTION`, `LEXICAL_REFRAMING`, `CLOSURE_SUMMARY`.
 
 **Subject responses:** `FREE_NARRATIVE`, `DIRECT_ANSWER`, `ELABORATION`,
 `CLARIFICATION_REQUEST`, `CORRECTION_OF_INTERVIEWER`, `EXPLICIT_UNCERTAINTY`,
 `DO_NOT_REMEMBER`, `RECORDS_NOT_MEMORY`, `REFUSAL`, `NONRESPONSIVE`,
 `QUALIFIED_AGREEMENT`, `ACQUIESCENCE`, `DENIAL`, `ADMISSION`, `RETRACTION`,
-`SELF_CORRECTION`, `REPRESENTATION_REQUEST`, `BREAK_REQUEST`.
+`SELF_CORRECTION`, `REPRESENTATION_REQUEST`, `BREAK_REQUEST`, `MISUNDERSTANDING_STATED`,
+`PRECISION_DECLINED`, `NO_BASIS_TO_KNOW`.
 
 `ADMISSION` means only that semantic content contains an admission — never that it is
 true, voluntary, reliable, or admissible.
@@ -112,6 +122,7 @@ src/p2c/
   interaction.py     # G2 metrics
   questions.py       # question typing rules
   tactics.py         # G3 interviewer acts + coercion observations + escalation timeline
+  conversation.py    # G3 repair/formulation/challenge/answer-change/memory-demand sequences
   responses.py       # G3 subject response labels
   provenance.py      # G4 fact-source graph + contamination
   claims.py          # G4 claim decomposition
@@ -163,11 +174,23 @@ repetitions (`justified_by_new_evidence: bool`).
 `independent_corroboration`. Emit `INTERVIEWER_ORIGINATED` when the interviewer states
 the fact first and the subject later adopts it with high wording similarity.
 
-**Escalation timeline:** segment session into `INTRODUCTORY`, `INFORMATIONAL`,
-`ASSESSMENT`, `ADMISSION_SEEKING`, `CLOSURE` phases from act density; record the ms at
-which accusatorial acts first appear and whether `EVIDENCE_DISCLOSURE` /
+**Conversation timeline:** segment coded events into `ORIENTATION`, `ENGAGEMENT`,
+`FREE_ACCOUNT`, `CLARIFICATION`, `EVIDENCE_PRESENTATION`, `CHALLENGE`,
+`ADMISSION_SEEKING`, `PROCEDURAL_PAUSE`, and `CLOSURE`. Transitions are triggered by
+observable acts, never elapsed percentage. Record the ms at which accusatorial acts first
+appear and whether `EVIDENCE_DISCLOSURE` /
 `OPEN_ACCOUNT_REQUEST` preceded it. Emit `PREMATURE_ESCALATION` observation when
 accusatorial acts precede any free-narrative request or evidence disclosure.
+
+**Interaction sequences:** code repair, interviewer formulation, challenge, explicit
+answer change, and memory demand across neighboring turns. Retain every utterance id,
+outcome, observable basis, lexical additions, and alternative explanations. Sequence
+outcomes describe turn structure only and never truthfulness.
+
+**Interaction conditions:** accept only declared context metadata, explicit on-record
+self-report, or observable interaction events. Each condition states both what can and
+cannot be concluded. Do not infer psychological, medical, developmental, language, or
+vulnerability characteristics from conversational style.
 
 **Indices** (report components, never a verdict):
 
@@ -195,9 +218,10 @@ Markdown, two independent tracks, never fused:
 3. **Track A — Transcript & Evidence Integrity**: critical-token discrepancies, omissions,
    hallucination candidates, diarization/attribution risks, Auto-Polish notice, spans
    requiring audio verification.
-4. **Track B — Interview Conduct & Process**: escalation timeline, question-type profile,
-   interviewer-act log, coercion observations, process flags, policy mismatches,
-   interaction metrics, indices with components.
+4. **Track B — Interview Conduct & Process**: declared setting, event-driven conversation
+   timeline, question-type profile, multi-turn sequences, interaction conditions,
+   cross-examination context when declared, interviewer acts, coercion observations,
+   process flags, policy mismatches, interaction metrics, and indices with components.
 5. **Track C — Claims & Evidence** (factual track): claim decomposition, collision matrix,
    fact provenance / contamination, unexamined-evidence list.
 6. Graded findings table with `strength`, `evidence_tier`, quote, timestamp, alternative
@@ -213,13 +237,16 @@ Every quoted line prints `[HH:MM:SS.mmm]` and an `audio_verified` marker.
 p2c ingest    --audio A.wav --transcript T.srt [--plaud-json J.json] [--summary S.md] --out case/
 p2c analyze   --case case/ [--evidence evidence.yaml] [--policy us_tn_employment] [--reference ref.srt] [--asr whisper|none]
 p2c report    --case case/ [--format md|json] [--out report.md]
-p2c verify    --case case/            # re-run integrity + guardrail schema validation
+p2c verify    --case case/            # recompute source/run hashes + strict JSON/guardrail validation
 p2c taxonomy  --list                  # print controlled vocabularies
 ```
 
 Case directory is append-only:
 `case/manifest.json`, `case/layers/00_plaud/`, `case/layers/10_reference/`,
 `case/layers/20_auto/`, `case/layers/30_human/`, `case/audit.log`, `case/reports/`.
+The version-2 manifest records relative paths, SHA-256 hashes, and byte sizes for all
+original inputs. Each `20_auto` run has its own manifest and JSON analysis payload;
+executable serialization formats are prohibited.
 
 ## 10. Testing requirements
 

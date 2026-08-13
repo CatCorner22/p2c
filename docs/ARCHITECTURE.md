@@ -43,7 +43,8 @@ findings; they leave the finding space entirely and appear as verification tasks
 | `interaction.py` | G2 | Turn taking, interruptions, talk share, silence, latency, fatigue |
 | `questions.py` | G3 | Question typing, proposition extraction, stacking, repetition |
 | `responses.py` | G3 | Subject response labels, answer attribution |
-| `tactics.py` | G3 | Interviewer acts, coercion observations, process events, escalation timeline, contamination window |
+| `tactics.py` | G3 | Interviewer acts, coercion observations, process events, event-driven phases, contamination window |
+| `conversation.py` | G3 | Repair, formulation, challenge, answer-change, memory-demand sequences and bounded interaction conditions |
 | `claims.py` | G4 | Claim decomposition into atomic propositions with required evidence |
 | `provenance.py` | G4 | Fact-source graph, first-appearance analysis, interviewer-originated detection |
 | `collision.py` | G5 | Claim × exhibit matrix |
