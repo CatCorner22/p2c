@@ -1,0 +1,6 @@
+{
+  "source_list": [
+    {"start_time": 1.25, "end_time": 2.5, "speaker": "S1", "text": "Float seconds."},
+    {"start": 3000, "end": 4500, "speaker_id": "S2", "text": "Integer milliseconds."}
+  ]
+}

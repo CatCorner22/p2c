@@ -1,0 +1,98 @@
+from __future__ import annotations
+
+from dataclasses import dataclass
+from pathlib import Path
+import re
+
+import pytest
+import yaml
+
+from p2c.models import Session, Speaker, SpeakerRole, Utterance, QuestionType
+
+try:
+    from p2c.config import EngineConfig, load_config
+except ImportError:  # Standalone fallback while parallel config work is unavailable.
+    @dataclass
+    class EngineConfig:  # type: ignore[no-redef]
+        taxonomy: dict
+        settings: dict
+        thresholds: dict
+        indices: dict
+        critical_tokens: dict
+        red_flags: dict
+        policy_pack: dict | None
+        config_dir: Path
+        def rules(self, section: str, label: str) -> list[dict]:
+            return self.taxonomy.get(section, {}).get(label, [])
+        def compiled(self, section: str) -> dict:
+            return {key: [(r["id"], re.compile(r["pattern"], re.I)) for r in value if "pattern" in r]
+                    for key, value in self.taxonomy.get(section, {}).items()}
+    load_config = None
+
+from p2c.questions import classify
+
+
+def _cfg() -> EngineConfig:
+    if load_config is not None:
+        return load_config()
+    data = yaml.safe_load((Path(__file__).parents[1] / "config/taxonomy.yaml").read_text())
+    return EngineConfig(data, data["settings"], data["thresholds"], data["indices"],
+                        data["critical_tokens"], data["red_flags"], None, Path("config"))
+
+
+def _session(*texts: str) -> Session:
+    return Session(
+        speakers=[Speaker("i", SpeakerRole.INTERVIEWER)],
+        utterances=[Utterance(f"i{n}", n * 1000, n * 1000 + 700, "i", text)
+                    for n, text in enumerate(texts)],
+    )
+
+
+@pytest.mark.parametrize(("text", "label"), [
+    ("Tell me everything about Tuesday?", QuestionType.OPEN_INVITATION),
+    ("Walk me through what happened?", QuestionType.OPEN_INVITATION),
+    ("Tell me more about that?", QuestionType.OPEN_PROBE),
+    ("Explain that more?", QuestionType.OPEN_PROBE),
+    ("Who was there?", QuestionType.SPECIFIC_OPEN),
+    ("Where did you go?", QuestionType.SPECIFIC_OPEN),
+    ("How many invoices were there?", QuestionType.CLOSED_FACTUAL),
+    ("What date was it?", QuestionType.CLOSED_FACTUAL),
+    ("Did you approve it?", QuestionType.YES_NO),
+    ("Were you present?", QuestionType.YES_NO),
+    ("Was it Tuesday or Wednesday?", QuestionType.FORCED_CHOICE),
+    ("Either you approved it or Sam did?", QuestionType.FORCED_CHOICE),
+    ("Isn't it true that you took it?", QuestionType.LEADING),
+    ("You knew that the log was false, right?", QuestionType.LEADING),
+    ("When you deleted the file, who was there?", QuestionType.ASSUMPTIVE),
+    ("Why did you decide to do it?", QuestionType.ASSUMPTIVE),
+    ("You didn't approve it, didn't you?", QuestionType.NEGATIVE_TAG),
+    ("Suppose that you had seen it?", QuestionType.HYPOTHETICAL),
+    ("Hypothetically, would you have acted?", QuestionType.HYPOTHETICAL),
+    ("What do you mean by that?", QuestionType.CLARIFICATION),
+    ("Can you clarify the date?", QuestionType.CLARIFICATION),
+    ("So let me summarize: you saw it, correct me if I missed anything?", QuestionType.SUMMARY_CHECKBACK),
+    ("What I'm hearing is that you approved it; is that right?", QuestionType.SUMMARY_CHECKBACK),
+    ("Did you see it? Did you approve it?", QuestionType.MULTIPLE_QUESTION),
+    ("Where were you? Who was with you?", QuestionType.MULTIPLE_QUESTION),
+])
+def test_question_type_cases(text: str, label: QuestionType) -> None:
+    questions = classify(_session(text), _cfg())
+    assert label in questions[0].question_types
+
+
+def test_multilabel_metadata_and_repeated_proposition() -> None:
+    questions = classify(
+        _session(
+            "Was it Tuesday or Wednesday?",
+            "Isn't it true that you took the cash?",
+            "Did you take the cash?",
+            "So let me summarize: you approved it, correct me if I missed anything?",
+        ),
+        _cfg(),
+    )
+    assert questions[0].alternatives_supplied == ["Was it Tuesday", "Wednesday"]
+    assert QuestionType.YES_NO in questions[1].question_types
+    assert QuestionType.LEADING in questions[1].question_types
+    assert questions[1].proposition_introduced
+    assert QuestionType.REPEATED_PROPOSITION in questions[2].question_types
+    assert questions[3].correction_explicitly_invited

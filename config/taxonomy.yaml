@@ -1,0 +1,488 @@
+# P2C Review Engine — detection taxonomy and lexicons
+#
+# Every rule has a stable rule_id that is printed in the report next to the finding.
+# Patterns are case-insensitive Python regular expressions applied to utterance text.
+# `basis` anchors point at docs/RESEARCH_BASIS.md headings.
+#
+# IMPORTANT: this file is a detection taxonomy, not a playbook. Nothing here endorses
+# any tactic. Detection thresholds are defaults, not validated cut-offs.
+
+version: 1
+
+settings:
+  contamination_window_ms: 900000        # 15 min post-confrontation window
+  backchannel_max_ms: 700
+  interruption_lead_ms: 250
+  interruption_gap_ms: 200
+  strategic_silence_min_ms: 4000
+  extreme_duration_ms: 10800000          # 3 hours
+  late_hour_local_start: 21              # 21:00 local
+  late_hour_local_end: 6
+  repetition_similarity_threshold: 0.72
+  wording_similarity_threshold: 0.70
+  verifiability_low_ratio: 0.30
+  duration_reconciliation_tolerance_ms: 2000
+
+backchannel_tokens:
+  - "mm hmm"
+  - "mhm"
+  - "uh huh"
+  - "right"
+  - "okay"
+  - "ok"
+  - "yeah"
+  - "sure"
+  - "i see"
+  - "got it"
+
+# ---------------------------------------------------------------------------
+# Question typing
+# ---------------------------------------------------------------------------
+question_types:
+  OPEN_INVITATION:
+    - id: Q-OI-1
+      pattern: '\b(tell me (everything|all|about)|walk me through|start (from|at) the beginning|in your own words|take me through)\b'
+      basis: peace-free-recall
+  OPEN_PROBE:
+    - id: Q-OP-1
+      pattern: '\b(tell me more|explain (that|more)|describe (that|what|how)|expand on|say more about|what else)\b'
+      basis: ted-probes
+  SPECIFIC_OPEN:
+    - id: Q-SO-1
+      pattern: '^(so\s+|and\s+|okay,?\s+)?(who|what|where|when|how|why|which)\b'
+      basis: question-quality-taxonomy
+  CLOSED_FACTUAL:
+    - id: Q-CF-1
+      pattern: '\b(how many|how much|what time|what date|which one|how long)\b'
+      basis: question-quality-taxonomy
+  YES_NO:
+    - id: Q-YN-1
+      pattern: '^(did|do|does|is|are|was|were|have|has|had|can|could|will|would|should|am)\b'
+      basis: question-quality-taxonomy
+  FORCED_CHOICE:
+    - id: Q-FC-1
+      pattern: '\b(was it|is it|were you|did you)\b[^?]{0,80}\bor\b[^?]{0,80}\?'
+      basis: alternative-question
+    - id: Q-FC-2
+      pattern: '\b(either .{1,40} or |one of two things|only two (ways|options|explanations))\b'
+      basis: alternative-question
+  LEADING:
+    - id: Q-LD-1
+      pattern: "\\b(isn'?t it true|wouldn'?t you agree|you did .{1,40}, (right|correct|didn'?t you)|so you (did|took|approved|knew)\\b)"
+      basis: leading-contamination
+    - id: Q-LD-2
+      pattern: "\\b(you (knew|know) (that )?.{0,60}(didn'?t you|right)\\b)"
+      basis: leading-contamination
+  ASSUMPTIVE:
+    - id: Q-AS-1
+      pattern: '\b(when you (took|moved|deleted|changed|approved|kept)|how did you (take|move|hide|spend)|what did you do with the (money|funds|cash))\b'
+      basis: presupposition
+    - id: Q-AS-2
+      pattern: '\b(why did you (decide to )?(do it|take it|keep it)|the (first|last) time you did (this|it))\b'
+      basis: presupposition
+  MULTIPLE_QUESTION:
+    - id: Q-MQ-1
+      kind: structural
+      detail: "two or more independently answerable questions in one interviewer turn"
+      basis: question-stacking
+  NEGATIVE_TAG:
+    - id: Q-NT-1
+      pattern: "\\b(didn'?t you|weren'?t you|don'?t you|haven'?t you|isn'?t that (right|correct)|correct\\?)\\s*$"
+      basis: leading-contamination
+  HYPOTHETICAL:
+    - id: Q-HY-1
+      pattern: "\\b(if you (had|were)|suppose (that|you)|hypothetically|let us say|let's say|for the sake of argument)\\b"
+      basis: question-quality-taxonomy
+  CLARIFICATION:
+    - id: Q-CL-1
+      pattern: '\b(what do you mean|when you say .{1,40}, (do you mean|what)|just so i (understand|have this right)|can you clarify)\b'
+      basis: question-quality-taxonomy
+  SUMMARY_CHECKBACK:
+    - id: Q-SC-1
+      pattern: '\b(so (let me|to) (summarize|recap|make sure)|what i(''m| am) hearing is|let me read (that|this) back|so your (position|account) is)\b'
+      basis: checkback
+      correction_invited_pattern: '\b(correct me|tell me if (i|that)|did i (get|miss)|is that (right|accurate)|anything (i missed|to add))\b'
+
+# ---------------------------------------------------------------------------
+# Interviewer acts
+# ---------------------------------------------------------------------------
+interviewer_acts:
+  RAPPORT:
+    - id: A-RA-1
+      pattern: "\\b(thanks for (coming|taking the time)|i appreciate you|how are you (doing|holding up)|take your time|there's no rush|can i get you (some )?(water|coffee))\\b"
+      basis: hig-rapport
+  PROCEDURAL_EXPLANATION:
+    - id: A-PE-1
+      pattern: "\\b(purpose of (this|today's) (meeting|interview)|here's how this (will|is going to) work|what (will|is going to) happen (next|after this)|let me explain the process)\\b"
+      basis: process-transparency
+    - id: A-PE-2
+      pattern: '\b(i(''m| am) (going to|gonna) record|this (is being|will be) recorded|for the record)\b'
+      basis: process-transparency
+  OPEN_ACCOUNT_REQUEST:
+    - id: A-OA-1
+      pattern: '\b(tell me (everything|what happened|in your own words)|walk me through|give me your account|start (from|at) the beginning)\b'
+      basis: peace-free-recall
+  ACTIVE_LISTENING:
+    - id: A-AL-1
+      pattern: "\\b(so what i('m| am) hearing|it sounds like you('re| are)|that must have been|i hear you|go on|please continue)\\b"
+      basis: hig-rapport
+  VERIFIABILITY_PROMPT:
+    - id: A-VP-1
+      pattern: '\b(who (else )?(can|could) (confirm|verify|corroborate)|is there (a record|documentation|anything) (that|which)|can we check|what records would show|who was (there|present))\b'
+      basis: verifiability-approach
+  EVIDENCE_DISCLOSURE:
+    - id: A-ED-1
+      pattern: '\b(i(''m| am) showing you|this is (exhibit|the) |here is the (log|report|statement|invoice|ledger)|according to the (log|record|report|audit)|look at (this|the) (screen|page|report))\b'
+      basis: sue-disclosure-timing
+  EVIDENCE_CHALLENGE:
+    - id: A-EC-1
+      pattern: "\\b(that (doesn'?t|does not) match|but the (log|record|report) shows|that'?s inconsistent with|how do you explain (the|this)|that contradicts)\\b"
+      basis: sue-disclosure-timing
+  EVIDENCE_PLOY_UNVERIFIED:
+    - id: A-EP-1
+      pattern: '\b(we (have|already have) (everything|all of it|the proof|evidence)|it(''s| is) all (right )?here|we know (everything|what happened)|the (evidence|documentation) is (clear|overwhelming))\b'
+      basis: evidence-ploy
+    - id: A-EP-2
+      pattern: '\b(others have (already )?told us|we(''ve| have) (already )?spoken to (people|witnesses|others)|someone (told|showed) us)\b'
+      basis: unnamed-witness
+  STAGED_EVIDENCE_PROP:
+    - id: A-SP-1
+      pattern: '\b(in this (folder|file)|what i have in (here|this folder)|let me (go )?(get|grab) (the|my) (file|folder)|i(''ll| will) be right back with)\b'
+      basis: staged-evidence
+  ACCUSATION:
+    - id: A-AC-1
+      pattern: '\b(you (took|stole|falsified|altered|deleted|pocketed|diverted)|you did (this|it|take)|it was you)\b'
+      basis: accusatorial-loading
+  GUILT_ASSERTION:
+    - id: A-GA-1
+      pattern: '\b(our investigation (has )?(clearly )?(established|determined|shown)|there(''s| is) no (doubt|question)|we (already )?know (you|that you)|the (only|one) (explanation|conclusion) is)\b'
+      basis: accusatorial-loading
+  MINIMIZATION:
+    - id: A-MI-1
+      pattern: '\b(anyone (in your position|would have)|it(''s| is) not (a big deal|the end of the world)|this happens all the time|i(''m| am) not saying you(''re| are) a (bad|criminal)|it was just a (mistake|slip)|understandable)\b'
+      basis: minimization
+  RATIONALIZATION_THEME:
+    - id: A-RT-1
+      pattern: "\\b(i('d| would) (probably )?have done the same|you (were|must have been) (desperate|under pressure|struggling)|if (i|someone) had (bills|kids|no choice)|you didn't mean for it to|it started small)\\b"
+      basis: minimization
+  MAXIMIZATION:
+    - id: A-MX-1
+      pattern: '\b(this is (a )?(felony|federal|criminal)|you(''re| are) looking at|the (dollar amount|numbers) (make|makes) this|this could (destroy|end) (your|you)|much (worse|bigger) than)\b'
+      basis: maximization
+  CONSEQUENCE_REFERENCE:
+    - id: A-CR-1
+      pattern: '\b(terminated|fired|let go|prosecuted|charges|police|law enforcement|reported to|your license|your career|restitution)\b'
+      basis: consequence-framing
+  IMPLIED_LENIENCY:
+    - id: A-IL-1
+      pattern: '\b(if you (just )?(admit|tell me|come clean).{0,60}(easier|better|help|work with|lenient)|i can (help|go to bat for) you if|this (goes away|stops here) if|cooperate(rs)? (get|are treated))\b'
+      basis: implied-leniency
+  ALTERNATIVE_QUESTION:
+    - id: A-AQ-1
+      pattern: '\b(did you (plan|intend) (this|it) .{0,40}or (was it|did it just)|was this (a one|the first) time or|are you (a )?(thief|criminal) or (just|someone who))\b'
+      basis: alternative-question
+  REPETITION:
+    - id: A-RP-1
+      kind: structural
+      detail: "same proposition re-asserted to the subject after a denial or non-recall"
+      basis: repeated-suggestion
+  TOPIC_SHIFT:
+    - id: A-TS-1
+      kind: structural
+      detail: "abrupt topic change measured by content-word overlap between consecutive interviewer turns"
+      basis: rapid-topic-change
+  STRATEGIC_SILENCE:
+    - id: A-SS-1
+      kind: structural
+      detail: "interviewer onset delay after subject turn exceeds settings.strategic_silence_min_ms"
+      basis: strategic-silence
+  AUTHORITY_PRESSURE:
+    - id: A-AP-1
+      pattern: '\b(i(''m| am) the one who (decides|determines)|this is (going|happening) (to happen )?(either way|with or without you)|it(''s| is) out of my hands|(the )?(owner|doctor|board|corporate) (wants|has decided))\b'
+      basis: authority-pressure
+  THIRD_PARTY_REFERENCE:
+    - id: A-TP-1
+      pattern: '\b(your (family|husband|wife|kids|children)|think about (your|the) (family|kids)|how (this|that) (looks|affects) (your|the) (family|team|coworkers))\b'
+      basis: third-party-pressure
+  UNNAMED_WITNESS_REFERENCE:
+    - id: A-UW-1
+      pattern: '\b((other|multiple) (people|witnesses|staff) (said|told us|reported)|someone (in the office|here) (said|reported)|we have (statements|reports) from)\b'
+      basis: unnamed-witness
+  TIME_PRESSURE:
+    - id: A-TM-1
+      pattern: '\b(this is your (last|only) chance|the window is closing|once i (leave|walk out|file this)|you have (until|five minutes)|decide (right )?now)\b'
+      basis: time-pressure
+  COGNITIVE_LOAD_DEMAND:
+    - id: A-CL-1
+      pattern: '\b(tell me (that|it) backwards|start (at|from) the end|in reverse order|quickly, without thinking|answer (right now|immediately))\b'
+      basis: cognitive-load
+  INTERVIEWER_SUMMARY_ADOPTION_REQUEST:
+    - id: A-SA-1
+      pattern: "\\b(so (we can|let's) (just )?say|can i write (that|this) (down )?as|i('m| am) going to put down that|sign (here|this) (to confirm|saying)|so the statement will read)\\b"
+      basis: contamination-adoption
+
+# ---------------------------------------------------------------------------
+# Subject responses
+# ---------------------------------------------------------------------------
+subject_responses:
+  DENIAL:
+    - id: S-DN-1
+      pattern: "\\b(i (did ?n'?o?t|didn'?t|never) (do|take|steal|touch|alter|delete|approve)|that(''s| is) not (true|what happened|right)|no, i didn'?t|i had nothing to do with)\\b"
+      basis: denial-handling
+  ADMISSION:
+    - id: S-AD-1
+      pattern: '\b(i did (do|take|it)|yes,? i (did|took|approved)|i (took|kept|used) the (money|funds|cash)|i(''m| am) the one who)\b'
+      basis: admission-semantics
+  EXPLICIT_UNCERTAINTY:
+    - id: S-EU-1
+      pattern: '\b(i(''m| am) not (sure|certain)|i think (so|maybe)|i believe (so|it was)|as (far|best) as i (know|recall)|i could be (wrong|mistaken))\b'
+      basis: explicit-uncertainty
+  DO_NOT_REMEMBER:
+    - id: S-DR-1
+      pattern: '\b(i (don''t|do not|can''t|cannot) (remember|recall)|no (memory|recollection) of|i don''t know, that was)\b'
+      basis: nonrecall-protocol
+  RECORDS_NOT_MEMORY:
+    - id: S-RN-1
+      pattern: '\b(i(''d| would) have to (check|look at) the (records|log|system)|that(''s| is) in the (system|ledger|software)|i do(n''t| not) memorize|we ran (hundreds|dozens) of those)\b'
+      basis: nonrecall-protocol
+  REFUSAL:
+    - id: S-RF-1
+      pattern: '\b(i(''m| am) not (going to|gonna) answer|i decline|no comment|i(''m| am) done (talking|here)|i want to (stop|leave))\b'
+      basis: process-events
+  QUALIFIED_AGREEMENT:
+    - id: S-QA-1
+      pattern: '\b(i (guess|suppose) (so|you''re right)|if you say so|maybe,? i (guess|don''t know)|it(''s| is) possible|okay,? if that(''s| is) what the (record|log) says)\b'
+      basis: acquiescence
+  ACQUIESCENCE:
+    - id: S-AQ-1
+      kind: structural
+      detail: "short bare agreement to a leading or assumptive question with no elaboration"
+      basis: acquiescence
+  CORRECTION_OF_INTERVIEWER:
+    - id: S-CI-1
+      pattern: '\b(no,? that(''s| is) not what i said|you(''re| are) (saying|putting) .{0,40}i (said|didn''t say)|actually,? it was|to be (clear|accurate))\b'
+      basis: contamination-adoption
+    - id: S-CI-2
+      pattern: '\b(i did(n''t| not) say that|that(''s| is) not what i said)\b'
+      basis: contamination-adoption
+  SELF_CORRECTION:
+    - id: S-SC-1
+      pattern: '\b(actually,? (wait|no|i)|let me (correct|restate)|i (misspoke|said that wrong)|sorry,? i meant)\b'
+      basis: self-correction
+  RETRACTION:
+    - id: S-RT-1
+      pattern: '\b(i want to (take that back|change (what|that))|that(''s| is) not what i meant to say|i shouldn''t have (said|agreed))\b'
+      basis: self-correction
+  CLARIFICATION_REQUEST:
+    - id: S-CQ-1
+      pattern: '\b(what do you mean|which (one|transaction|day)|can you (repeat|be specific)|i don''t understand the question)\b'
+      basis: question-quality-taxonomy
+  REPRESENTATION_REQUEST:
+    - id: S-RR-1
+      pattern: '\b(i want (a|my) (lawyer|attorney|representative|union rep)|can i (have|call) (a|my) (lawyer|attorney|rep)|should i (get|have) (a|an) (lawyer|attorney))\b'
+      basis: process-events
+  BREAK_REQUEST:
+    - id: S-BR-1
+      pattern: '\b(can (i|we) (take|have) a break|i need (a minute|to use the (restroom|bathroom))|can we (stop|pause) for)\b'
+      basis: process-events
+  NONRESPONSIVE:
+    - id: S-NR-1
+      kind: structural
+      detail: "answer shares no content words with the preceding question's propositional core"
+      basis: question-quality-taxonomy
+
+# ---------------------------------------------------------------------------
+# Coercion observations (observable language only; never a legal conclusion)
+# ---------------------------------------------------------------------------
+coercion_observations:
+  EXPLICIT_THREAT:
+    - id: C-ET-1
+      pattern: '\b(if you (don''t|do not) (talk|admit|cooperate).{0,60}(will|going to|i''ll)|you will (be|regret)|i will (make sure|see to it))\b'
+      basis: coercion-observations
+  EXPLICIT_PROMISE:
+    - id: C-EP-1
+      pattern: '\b(i (promise|guarantee) (you )?(that )?(nothing|no one|you won''t)|nothing will happen to you if|you(''ll| will) keep your job if)\b'
+      basis: implied-leniency
+  JOB_LOSS_THREAT:
+    - id: C-JL-1
+      pattern: '\b(you(''ll| will) (be|get) (fired|terminated|let go)|this (is|means) your job|you can (clear out|pack up))\b'
+      basis: coercion-observations
+  LAW_ENFORCEMENT_REFERRAL_THREAT:
+    - id: C-LE-1
+      pattern: '\b(i(''ll| will) (call|involve|refer this to) (the )?(police|sheriff|tbi|fbi|da|district attorney|law enforcement)|press(ing)? charges|criminal referral)\b'
+      basis: coercion-observations
+  FAMILY_THIRD_PARTY_THREAT:
+    - id: C-FT-1
+      pattern: '\b(think about what this does to your (family|kids|spouse)|your (husband|wife|family) will (find out|be)|we(''ll| will) have to (talk to|involve) your)\b'
+      basis: third-party-pressure
+  INSULT_DEGRADATION:
+    - id: C-ID-1
+      pattern: '\b(you(''re| are) (lying|a liar|a thief|pathetic|stupid|incompetent)|stop (lying|insulting my intelligence)|don''t (be|play) (stupid|dumb))\b'
+      basis: coercion-observations
+  DEPRIVATION_REFERENCE:
+    - id: C-DR-1
+      pattern: '\b(no (break|water|food) until|you(''re| are) not (leaving|going anywhere) until|we(''ll| will) (be|sit) here (all night|as long as it takes)|the door (is|stays) (locked|closed))\b'
+      basis: coercion-observations
+  EXIT_REQUEST_UNHONORED:
+    - id: C-EX-1
+      kind: structural
+      detail: "subject states intent to leave/stop and questioning continues on the same proposition"
+      basis: coercion-observations
+  REPRESENTATION_REQUEST_UNHONORED:
+    - id: C-RU-1
+      kind: structural
+      detail: "REPRESENTATION_REQUEST followed by continued substantive questioning with no acknowledgement"
+      basis: process-events
+  BREAK_REQUEST_DENIED:
+    - id: C-BD-1
+      pattern: '\b(no,? (not )?(yet|now)|after (we|you) (finish|answer)|when we(''re| are) done|just a few more)\b'
+      requires_preceding: BREAK_REQUEST
+      basis: coercion-observations
+  REPEATED_PRESSURE_AFTER_DENIAL:
+    - id: C-RP-1
+      kind: structural
+      detail: "same proposition asserted N or more times after a denial; N from thresholds"
+      basis: repeated-suggestion
+
+# ---------------------------------------------------------------------------
+# Process events
+# ---------------------------------------------------------------------------
+process_events:
+  RIGHTS_OR_CAUTION_GIVEN:
+    - id: P-RG-1
+      pattern: '\b(you have the right to|you do not have to answer|anything you say (can|may) be used|you are free to (leave|stop))\b'
+  UPJOHN_WARNING_GIVEN:
+    - id: P-UW-1
+      pattern: '\b(i represent (the )?(company|practice|organization)|i(''m| am) not your (lawyer|attorney)|the (company|practice) (owns|holds) (the )?privilege|this (conversation|interview) is privileged)\b'
+  INVESTIGATORY_PURPOSE_STATED:
+    - id: P-IP-1
+      pattern: '\b(this is (part of )?an (internal )?(investigation|audit|inquiry)|we(''re| are) (looking into|investigating)|fact-?finding)\b'
+  RECORDING_DISCLOSED:
+    - id: P-RD-1
+      pattern: '\b(i(''m| am) recording|this (is being|will be) recorded|do you (mind|consent) if i record)\b'
+  CONSENT_STATED:
+    - id: P-CS-1
+      pattern: '\b(i consent|that(''s| is) fine (with me )?(to record)?|yes,? you (can|may) record)\b'
+  INTERPRETER_PRESENT:
+    - id: P-IN-1
+      pattern: '\b(interpreter|translating for|through the interpreter)\b'
+  REPRESENTATION_OFFERED:
+    - id: P-RO-1
+      pattern: '\b(you (may|can) have (a|your) (representative|lawyer|attorney|union rep)|would you like (someone|a rep) (present|with you))\b'
+  REPRESENTATION_DECLINED:
+    - id: P-RC-1
+      pattern: '\b(i don''t need (a|an) (lawyer|attorney|rep)|no,? that(''s| is) (okay|fine),? i(''ll| will) (talk|answer))\b'
+  WEINGARTEN_REQUEST:
+    - id: P-WG-1
+      pattern: '\b(union (rep|representative)|weingarten)\b'
+  VOLUNTARY_ATTENDANCE_STATED:
+    - id: P-VA-1
+      pattern: '\b(you(''re| are) (here )?voluntarily|you(''re| are) free to (leave|go) at any time|you are not (in trouble|being detained))\b'
+  DOOR_LOCKED_REFERENCE:
+    - id: P-DL-1
+      pattern: '\b(the door (is|stays) (locked|shut)|i(''ll| will) lock the door|nobody (comes|is coming) in)\b'
+
+# ---------------------------------------------------------------------------
+# Critical token classes for the G1 verbatim reconciliation gate
+# ---------------------------------------------------------------------------
+critical_tokens:
+  NEGATION:
+    words: ["not", "no", "never", "none", "nothing", "nobody", "neither", "nor", "cannot", "n't",
+            "didn't", "don't", "doesn't", "won't", "wouldn't", "can't", "couldn't", "hasn't",
+            "haven't", "isn't", "aren't", "wasn't", "weren't", "shouldn't", "without"]
+    inverts_meaning: true
+  MODAL_CERTAINTY:
+    words: ["maybe", "might", "may", "possibly", "probably", "definitely", "certainly", "always",
+            "sometimes", "think", "believe", "know", "sure", "guess", "approximately", "about",
+            "roughly", "exactly"]
+    inverts_meaning: false
+  NUMBER:
+    pattern: '\b\d[\d,]*(\.\d+)?\b|\b(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|twenty|thirty|forty|fifty|hundred|thousand)\b'
+  MONEY:
+    pattern: '\$\s?\d[\d,]*(\.\d{2})?\b|\b\d[\d,]*\s?(dollars|bucks)\b'
+  DATE_TIME:
+    pattern: '\b(monday|tuesday|wednesday|thursday|friday|saturday|sunday|january|february|march|april|may|june|july|august|september|october|november|december)\b|\b\d{1,2}[:/]\d{2}(:\d{2})?\b|\b\d{1,2}(st|nd|rd|th)\b|\b(a\.?m\.?|p\.?m\.?)\b|\b(yesterday|today|tomorrow|last (week|month|year))\b'
+  IDENTIFIER:
+    pattern: '\b[A-Z]{2,}[-#]?\d{2,}\b|\b(account|invoice|claim|patient|check|txn|transaction)\s*#?\s*\d+\b'
+  NAME_ENTITY:
+    detail: "capitalized non-sentence-initial tokens not in the common-word list"
+
+# ---------------------------------------------------------------------------
+# Auto-Polish / normalization signals (Plaud cleans fillers by default)
+# ---------------------------------------------------------------------------
+auto_polish_signals:
+  filler_tokens: ["um", "uh", "er", "ah", "hmm", "like", "you know", "i mean", "sort of", "kind of"]
+  detail: >
+    Plaud Auto Polish removes filler words and smooths phrasing on generation. A transcript
+    with near-zero filler density across long spontaneous speech is presumptively polished
+    and therefore unfit for any analysis that depends on hedging, disfluency, or detail
+    granularity. The engine flags this and downgrades affected spans to NOT_ASSESSABLE for
+    those purposes.
+  zero_filler_min_words: 400
+  low_filler_density_threshold: 0.002
+
+# ---------------------------------------------------------------------------
+# Indices — declared unvalidated defaults, reported with components
+# ---------------------------------------------------------------------------
+indices:
+  information_gathering_index:
+    weights:
+      open_invitation_rate: 1.0
+      uninterrupted_narrative_share: 1.0
+      clarification_rate: 0.5
+      verifiability_prompt_rate: 1.0
+      leading_rate: -1.0
+      stacking_rate: -0.5
+    caveat: "Weights are unvalidated defaults. Report components, not the composite alone."
+  interaction_pressure_index:
+    weights:
+      accusation_rate: 1.0
+      guilt_assertion_rate: 1.0
+      interruption_rate: 0.5
+      denial_interruption_rate: 1.0
+      repeated_proposition_rate: 1.0
+      minimization_rate: 0.75
+      maximization_rate: 1.0
+      consequence_reference_rate: 0.5
+      implied_leniency_rate: 1.0
+      forced_choice_rate: 0.5
+      duration_pressure: 0.5
+      break_pressure: 0.5
+    caveat: "A high score is not a finding of legal coercion. Components are primary."
+
+# ---------------------------------------------------------------------------
+# Red-flag routing
+# ---------------------------------------------------------------------------
+red_flags:
+  CRITICAL_FACTUAL_INTEGRITY:
+    triggers: [NEGATION_DISCREPANCY, SPEAKER_ATTRIBUTION_ON_ADMISSION, HALLUCINATION_CANDIDATE,
+               OMITTED_PROCESS_REQUEST, NUMBER_MONEY_DATE_DISCREPANCY, NAME_DISCREPANCY]
+    behavior: "Force audio review before any downstream summary or quotation."
+  CRITICAL_PROCESS:
+    triggers: [EXPLICIT_THREAT, EXPLICIT_PROMISE, JOB_LOSS_THREAT,
+               LAW_ENFORCEMENT_REFERRAL_THREAT, FAMILY_THIRD_PARTY_THREAT,
+               REPRESENTATION_REQUEST_UNHONORED, BREAK_REQUEST_DENIED,
+               EXIT_REQUEST_UNHONORED, DEPRIVATION_REFERENCE, POLICY_MISMATCH]
+    behavior: "Timestamp plus verbatim excerpt plus mandatory human review."
+  HIGH_INVESTIGATIVE:
+    triggers: [EVIDENCE_CONTRADICTION, INTERVIEWER_ORIGINATED_FACT, DENIAL_INTERRUPTION,
+               REPEATED_PRESSURE_AFTER_DENIAL, PREMATURE_ESCALATION,
+               POST_CONFRONTATION_ADMISSION, UNEXAMINED_EVIDENCE, ACCOUNT_CHANGE]
+    behavior: "Show source and surrounding context windows."
+  MODERATE_INTERACTIONAL:
+    triggers: [LEADING_QUESTION_DENSITY, QUESTION_STACKING, HIGH_INTERRUPTION_RATE,
+               CLOSED_QUESTION_DOMINANCE, MINIMIZATION, MAXIMIZATION, TOPIC_CHURN,
+               LOW_VERIFIABILITY_PROMPTING]
+    behavior: "Pattern report. Not a misconduct conclusion."
+  RESEARCH_ONLY:
+    triggers: [RESPONSE_LATENCY_Z, HEDGING_DENSITY, SPEECH_RATE_SHIFT, PAUSE_PROFILE]
+    behavior: "Excluded from red-flag surfaces. Heavily caveated if displayed at all."
+
+thresholds:
+  leading_question_density_flag: 0.15
+  stacking_rate_flag: 0.10
+  interruption_rate_flag: 2.0        # interviewer-initiated overlaps per 10 subject turns
+  closed_question_dominance_flag: 0.70
+  repeated_proposition_flag: 3
+  topic_churn_flag: 0.35
+  interviewer_talk_share_flag: 0.60

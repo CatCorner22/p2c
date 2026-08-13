@@ -1,0 +1,36 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "p2c"
+version = "0.1.0"
+description = "P2C Review Engine — source-grounded review of Plaud audio recordings and AI transcripts for transcript integrity, interview conduct, and claim-evidence collision"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "Proprietary" }
+authors = [{ name = "CatCorner22" }]
+keywords = ["plaud", "transcript", "investigative interview", "forensic", "audit", "review"]
+dependencies = ["pyyaml>=6.0"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0"]
+fuzzy = ["rapidfuzz>=3.0"]
+asr = ["openai-whisper>=20231117"]
+
+[project.scripts]
+p2c = "p2c.cli:main"
+
+[tool.setuptools]
+package-dir = { "" = "src" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+p2c = ["llm/prompts/*.md"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+addopts = "-q"

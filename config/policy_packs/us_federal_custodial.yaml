@@ -1,0 +1,38 @@
+# Policy pack: US federal custodial interview (illustrative configuration only)
+#
+# This pack exists to demonstrate that legal/process expectations are configuration,
+# not hard-coded universal law. It produces POLICY_MISMATCH observations only.
+
+policy_pack: us_federal_custodial
+label: "US federal custodial interview (illustrative)"
+jurisdiction: US-FED
+interview_types: [subject]
+custody_context: custodial
+notes:
+  - "DOJ policy establishes a presumption of electronic recording for covered custodial interviews of federally detained persons in places of detention with suitable equipment."
+  - "Miranda concerns custodial interrogation. The engine records whether a rights advisement appears on the record; it does not decide admissibility."
+  - "Nothing here is legal advice and the pack must be reviewed by counsel before operational use."
+
+requirements:
+  - id: FED-001
+    text: "Rights advisement appears on the record before substantive questioning."
+    expect_process_flag: RIGHTS_OR_CAUTION_GIVEN
+    before_first_substantive_question: true
+    severity: critical
+  - id: FED-002
+    text: "Recording begins when the subject enters the interview area and continues to completion."
+    expect_no_recording_gaps: true
+    severity: high
+  - id: FED-003
+    text: "Any request for counsel is acknowledged before questioning resumes."
+    forbid_coercion_observation: REPRESENTATION_REQUEST_UNHONORED
+    severity: critical
+  - id: FED-004
+    text: "No explicit threat or explicit promise."
+    forbid_coercion_observation: [EXPLICIT_THREAT, EXPLICIT_PROMISE]
+    severity: critical
+  - id: FED-005
+    text: "Interpreter present where the subject's language ability requires it."
+    expect_process_flag: INTERPRETER_PRESENT
+    applies_when: { interpreter_required: true }
+    severity: high

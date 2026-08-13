@@ -1,0 +1,10 @@
+exhibits:
+  - id: EX-1
+    description: Invoice record
+    kind: document
+    authenticated: true
+    source: Finance
+    content_summary: Invoice 123
+    keywords: [invoice, 123]
+claims:
+  - The invoice was approved.

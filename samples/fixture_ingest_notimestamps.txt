@@ -1,0 +1,2 @@
+Speaker 2: A paragraph without a timestamp.
+A second paragraph without a speaker.

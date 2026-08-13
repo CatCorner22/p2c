@@ -1,0 +1,6 @@
+session_id: fixture_tactics_interaction
+purpose: synthetic timing and tactic-coding fixture used by focused unit tests
+utterances:
+  - {utterance_id: q1, start_ms: 0, end_ms: 500, speaker_cluster: interviewer, text: "Did you take the cash?"}
+  - {utterance_id: denial, start_ms: 600, end_ms: 2000, speaker_cluster: subject, text: "No, I didn't take the cash"}
+  - {utterance_id: interruption, start_ms: 1500, end_ms: 2200, speaker_cluster: interviewer, text: "Did you take the cash?"}

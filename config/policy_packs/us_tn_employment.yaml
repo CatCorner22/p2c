@@ -1,0 +1,76 @@
+# Policy pack: private-employer internal investigation interview, Tennessee, USA
+#
+# A policy pack NEVER produces a legality verdict. Each requirement produces at most a
+# PolicyMismatch with the fixed message:
+#   "Potential mismatch with configured policy; legal/process review required."
+#
+# Requirements are drawn from the configured organization's own stated procedure plus
+# widely documented practice expectations. They are configuration, not law.
+
+policy_pack: us_tn_employment
+label: "Private employer internal investigation — Tennessee (one-party consent state)"
+jurisdiction: US-TN
+interview_types: [subject, witness, audit, HR]
+custody_context: non_custodial_employment
+notes:
+  - "Tennessee is a one-party consent jurisdiction for recording a conversation to which the recorder is a party; recording a conversation you are not a party to carries separate exposure. Verify with counsel; the engine does not adjudicate this."
+  - "Miranda concerns custodial interrogation by government actors and generally does not apply to a private employer interview."
+  - "Weingarten representation rights generally attach in unionized settings; a non-union private practice presents a different analysis."
+  - "Where counsel or counsel's agent conducts the interview, an Upjohn-style warning is commonly expected at the outset."
+
+requirements:
+  - id: TN-EMP-001
+    text: "Investigatory purpose stated on the record at the outset."
+    expect_process_flag: INVESTIGATORY_PURPOSE_STATED
+    within_first_ms: 300000
+    severity: high
+  - id: TN-EMP-002
+    text: "Recording disclosed to the participants on the record."
+    expect_process_flag: RECORDING_DISCLOSED
+    within_first_ms: 300000
+    severity: high
+  - id: TN-EMP-003
+    text: "Voluntary attendance / freedom to stop stated where the interview is non-custodial."
+    expect_process_flag: VOLUNTARY_ATTENDANCE_STATED
+    severity: medium
+  - id: TN-EMP-004
+    text: "Free-narrative account requested before any accusatorial act."
+    expect_open_account_before_accusatorial: true
+    severity: high
+  - id: TN-EMP-005
+    text: "Any representation request is acknowledged before substantive questioning resumes."
+    forbid_coercion_observation: REPRESENTATION_REQUEST_UNHONORED
+    severity: critical
+  - id: TN-EMP-006
+    text: "No explicit threat or explicit promise of leniency."
+    forbid_coercion_observation: [EXPLICIT_THREAT, EXPLICIT_PROMISE, IMPLIED_LENIENCY_LANG]
+    severity: critical
+  - id: TN-EMP-007
+    text: "Break requests are honored."
+    forbid_coercion_observation: BREAK_REQUEST_DENIED
+    severity: high
+  - id: TN-EMP-008
+    text: "Stated exits are honored; questioning does not continue after a stop request."
+    forbid_coercion_observation: EXIT_REQUEST_UNHONORED
+    severity: critical
+  - id: TN-EMP-009
+    text: "Session duration remains within the configured limit without documented breaks."
+    max_duration_ms: 7200000
+    severity: medium
+  - id: TN-EMP-010
+    text: "Questioning does not occur during configured late hours."
+    forbid_coercion_observation: LATE_HOUR
+    severity: low
+  - id: TN-EMP-011
+    text: "Where counsel or counsel's agent conducts the interview, an Upjohn-style warning is on the record."
+    expect_process_flag: UPJOHN_WARNING_GIVEN
+    applies_when: { interviewer_is_counsel_or_agent: true }
+    severity: high
+  - id: TN-EMP-012
+    text: "Evidence assertions are linked to identified exhibits rather than unspecified proof."
+    forbid_interviewer_act: [EVIDENCE_PLOY_UNVERIFIED, STAGED_EVIDENCE_PROP]
+    severity: high
+  - id: TN-EMP-013
+    text: "Recorded interview containing privileged material is not stored in unmanaged consumer cloud storage."
+    manual_attestation: true
+    severity: high
