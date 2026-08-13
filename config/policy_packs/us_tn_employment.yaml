@@ -43,7 +43,8 @@ requirements:
     severity: critical
   - id: TN-EMP-006
     text: "No explicit threat or explicit promise of leniency."
-    forbid_coercion_observation: [EXPLICIT_THREAT, EXPLICIT_PROMISE, IMPLIED_LENIENCY_LANG]
+    forbid_coercion_observation: [EXPLICIT_THREAT, EXPLICIT_PROMISE]
+    forbid_interviewer_act: IMPLIED_LENIENCY
     severity: critical
   - id: TN-EMP-007
     text: "Break requests are honored."

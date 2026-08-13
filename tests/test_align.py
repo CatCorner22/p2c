@@ -1,5 +1,6 @@
-from pathlib import Path
 import sys
+from pathlib import Path
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from p2c.align import critical_tokens, reconcile, wer
@@ -45,3 +46,24 @@ def test_lowercase_modal_may_is_not_a_date_time_discrepancy() -> None:
     )
     _, discrepancies, _ = reconcile(Session(utterances=[utterance]), load_config())
     assert DiscrepancyKind.DATE_TIME not in {item.kind for item in discrepancies}
+
+
+def test_insertion_candidate_blocks_substantive_use_until_reviewed() -> None:
+    utterance = Utterance(
+        "u1",
+        0,
+        1_000,
+        "S1",
+        "The package was under an old heavy wooden office desk yesterday.",
+        reference_text="The package was there.",
+    )
+
+    gate, discrepancies, _ = reconcile(Session(utterances=[utterance]), load_config())
+    insertions = [
+        item
+        for item in discrepancies
+        if item.kind is DiscrepancyKind.INSERTION_HALLUCINATION_CANDIDATE
+    ]
+
+    assert gate.status is GateStatus.BLOCKED
+    assert insertions and all(item.is_critical for item in insertions)

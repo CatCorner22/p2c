@@ -2,8 +2,16 @@
 from __future__ import annotations
 
 from p2c.models import (
-    CollisionOutcome, CoercionObservationLabel, DiscrepancyKind, EvidenceTier, Finding,
-    FindingStrength, InterviewerActLabel, QuestionType, RedFlagPriority, SubjectResponseLabel,
+    CoercionObservationLabel,
+    CollisionOutcome,
+    DiscrepancyKind,
+    EvidenceTier,
+    Finding,
+    FindingStrength,
+    InterviewerActLabel,
+    QuestionType,
+    RedFlagPriority,
+    SubjectResponseLabel,
 )
 
 
@@ -186,7 +194,7 @@ def _policy_anchor(result, cfg, mismatch):
             if any(label.value in forbidden for label in observation.labels)
         ), None)
         if item:
-            return dict(item=item)
+            return {"item": item}
     if "forbid_interviewer_act" in requirement:
         forbidden = requirement["forbid_interviewer_act"]
         forbidden = forbidden if isinstance(forbidden, list) else [forbidden]
@@ -195,7 +203,7 @@ def _policy_anchor(result, cfg, mismatch):
             if any(label.value in forbidden for label in act.labels)
         ), None)
         if item:
-            return dict(item=item)
+            return {"item": item}
     if "expect_open_account_before_accusatorial" in requirement:
         item = next((
             act for act in result.interviewer_acts
@@ -204,18 +212,44 @@ def _policy_anchor(result, cfg, mismatch):
                  InterviewerActLabel.MAXIMIZATION} & set(act.labels)
         ), None)
         if item:
-            return dict(item=item)
+            return {"item": item}
     if "expect_process_flag" in requirement:
-        return dict(
-            quote="Absence observation — no matching statement located in the record.",
-            timestamp=None, utterance_id="", audio_verified=False,
-        )
+        expected = str(requirement["expect_process_flag"])
+        item = next((
+            event for event in result.process_events
+            if any(flag.value == expected for flag in event.flags)
+        ), None)
+        if item:
+            # A matching event can still violate a configured timing clause.  Preserve
+            # that event as the review anchor rather than representing it as absent.
+            return {"item": item}
+        return {
+            "quote": "Absence observation — no matching statement located in the record.",
+            "timestamp": None, "utterance_id": "", "audio_verified": False,
+        }
     if requirement.get("manual_attestation"):
-        return dict(
-            quote="Requires reviewer attestation — not derivable from the record.",
-            timestamp=None, utterance_id="", audio_verified=False,
-        )
+        return {
+            "quote": "Requires reviewer attestation — not derivable from the record.",
+            "timestamp": None, "utterance_id": "", "audio_verified": False,
+        }
     return {}
+
+
+def _policy_priority(cfg, mismatch):
+    """Map configured policy severity to the closest reportable finding priority."""
+    requirement = next((
+        item for item in (cfg.policy_pack or {}).get("requirements", [])
+        if isinstance(item, dict) and str(item.get("id")) == mismatch.requirement_id
+    ), {})
+    severity = str(requirement.get("severity", "high")).strip().casefold()
+    return {
+        "critical": RedFlagPriority.CRITICAL_PROCESS,
+        "high": RedFlagPriority.HIGH_INVESTIGATIVE,
+        "medium": RedFlagPriority.MODERATE_INTERACTIONAL,
+        # RESEARCH_ONLY is reserved for weak-basis features excluded from red-flag
+        # surfaces, so a low-severity observed policy mismatch remains reportable.
+        "low": RedFlagPriority.MODERATE_INTERACTIONAL,
+    }.get(severity, RedFlagPriority.HIGH_INVESTIGATIVE)
 
 
 def route(result, cfg) -> list[Finding]:
@@ -275,7 +309,7 @@ def route(result, cfg) -> list[Finding]:
     for mismatch in result.policy_mismatches:
         anchor = _policy_anchor(result, cfg, mismatch)
         findings.append(_finding(
-            "B", f"Policy mismatch: {mismatch.requirement_id}", RedFlagPriority.CRITICAL_PROCESS,
+            "B", f"Policy mismatch: {mismatch.requirement_id}", _policy_priority(cfg, mismatch),
             mismatch.message, alternative="The required event may be documented outside this recording.",
             verification="Review the configured policy and supporting documentation.",
             basis="process-events", result=result, **anchor,

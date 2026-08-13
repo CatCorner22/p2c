@@ -265,6 +265,7 @@ class InteractionConditionCategory(str, enum.Enum):
     SELF_REPORTED_CONTEXT = "SELF_REPORTED_CONTEXT"
     AUTONOMY_SUPPORT = "AUTONOMY_SUPPORT"
     RESPONSE_SHIFT = "RESPONSE_SHIFT"
+    OTHER = "OTHER"
 
 
 class DiscrepancyKind(str, enum.Enum):
@@ -435,6 +436,7 @@ class Session:
     display_timezone: str | None = None
     jurisdiction: str | None = None
     interview_type: str | None = None  # subject | witness | audit | HR | deposition
+    custody_context: str | None = None
     conversation_setting: ConversationSetting = ConversationSetting.UNKNOWN
     documented_context: list[DocumentedContextFactor] = field(default_factory=list)
     consent_basis: str | None = None

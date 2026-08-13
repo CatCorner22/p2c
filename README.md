@@ -66,6 +66,9 @@ inferred from conversational style:
 {
   "conversation": {
     "setting": "cross_examination",
+    "jurisdiction": "US-FED",
+    "interview_type": "subject",
+    "custody_context": "custodial",
     "documented_context": [
       {
         "kind": "language_access",
@@ -97,7 +100,9 @@ Nothing scores until the gate before it clears.
 | **G6** `method_audit_report` | Method audit, indices, graded findings, red-flag routing, report |
 
 Spans that fail G1 become `NOT_ASSESSABLE` verification tasks rather than quiet
-low-confidence findings.
+low-confidence findings. While any critical span remains unresolved, the engine suppresses
+all Track B/C sequence, timing, policy-absence, and evidence conclusions; deleting only the
+bad span would falsely make the surrounding turns adjacent.
 
 ## Guardrails, enforced in code
 
@@ -107,7 +112,9 @@ low-confidence findings.
   excluded from red-flag surfaces.
 - Context factors must be declared metadata, explicit on-record self-reports, or observable
   interaction events. The engine does not infer trauma, anxiety, disability, intoxication,
-  suggestibility, diagnosis, or hidden emotion from conversational style.
+  suggestibility, diagnosis, or hidden emotion from conversational style. A manifest's
+  free-form label cannot turn an unrelated self-report into a psychological or medical
+  condition.
 - Leading-question counts are setting-aware. In declared cross-examination they describe
   answer restriction and provenance, not misconduct or credibility.
 - No legality verdicts. Policy packs emit only "Potential mismatch with configured policy;

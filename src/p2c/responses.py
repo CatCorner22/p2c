@@ -34,6 +34,14 @@ _BARE_AGREEMENTS = {
     "yes", "yeah", "yep", "yup", "right", "correct", "okay", "ok", "sure",
     "i guess so", "i suppose so",
 }
+_BARE_POLAR_ANSWERS = _BARE_AGREEMENTS | {"no", "nope"}
+_RESPONSIVE_WITHOUT_LEXICAL_OVERLAP = {
+    SubjectResponseLabel.DENIAL,
+    SubjectResponseLabel.DO_NOT_REMEMBER,
+    SubjectResponseLabel.RECORDS_NOT_MEMORY,
+    SubjectResponseLabel.CLARIFICATION_REQUEST,
+    SubjectResponseLabel.MISUNDERSTANDING_STATED,
+}
 
 
 def _subject(session: Session, utterance: Utterance) -> bool:
@@ -58,17 +66,41 @@ def _bare_agreement(text: str) -> bool:
     return len(re.findall(r"\b[\w']+\b", normalized)) < 6 and normalized in _BARE_AGREEMENTS
 
 
+def _bare_polar_answer(text: str) -> bool:
+    normalized = re.sub(r"[^\w\s']", "", text.lower()).strip()
+    return normalized in _BARE_POLAR_ANSWERS
+
+
 def _nearest_question(
-    utterance: Utterance, questions: list[QuestionAnalysis]
+    session: Session,
+    utterance: Utterance,
+    questions: list[QuestionAnalysis],
 ) -> QuestionAnalysis | None:
+    """Return only an adjacent prior question, not an indefinitely stale one."""
     prior = [question for question in questions if question.start_ms <= utterance.start_ms]
-    return max(prior, key=lambda item: (item.start_ms, item.end_ms), default=None)
+    question = max(prior, key=lambda item: (item.start_ms, item.end_ms), default=None)
+    if question is None:
+        return None
+    ordered = sorted(
+        session.utterances,
+        key=lambda item: (item.start_ms, item.end_ms, item.utterance_id),
+    )
+    positions = {item.utterance_id: index for index, item in enumerate(ordered)}
+    question_index = positions.get(question.utterance_id)
+    response_index = positions.get(utterance.utterance_id)
+    if (
+        question_index is None
+        or response_index is None
+        or question_index >= response_index
+    ):
+        return None
+    return question if response_index == question_index + 1 else None
 
 
 def classify(
     session: Session, cfg: EngineConfig, questions: list[QuestionAnalysis]
 ) -> list[SubjectResponse]:
-    """Classify subject turns and associate each with the nearest earlier question.
+    """Classify subject turns and associate each with an adjacent earlier question.
 
     Response latency is recorded as provenance but is explicitly retained only as a
     ``RESEARCH_ONLY`` input for any later derived metric.
@@ -78,7 +110,7 @@ def classify(
     for utterance in sorted(session.utterances, key=lambda item: (item.start_ms, item.end_ms)):
         if not _subject(session, utterance):
             continue
-        question = _nearest_question(utterance, questions)
+        question = _nearest_question(session, utterance, questions)
         labels: list[SubjectResponseLabel] = []
         rule_ids: list[str] = []
         matched: list[str] = []
@@ -115,7 +147,12 @@ def classify(
         if question:
             question_words = content_words(utterance_by_id[question.utterance_id].text)
             answer_words = content_words(utterance.text)
-            if len(question_words) >= 3 and not (set(question_words) & set(answer_words)):
+            if (
+                len(question_words) >= 3
+                and not (set(question_words) & set(answer_words))
+                and not _bare_polar_answer(utterance.text)
+                and not (_RESPONSIVE_WITHOUT_LEXICAL_OVERLAP & set(labels))
+            ):
                 labels.append(SubjectResponseLabel.NONRESPONSIVE)
                 rule_ids.append("S-NR-1")
                 matched.append(utterance.text)

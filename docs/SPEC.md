@@ -40,8 +40,10 @@ Nothing downstream scores until the prior gate clears. Each gate emits
 | G5 | `evidence_collision` | Claim × exhibit matrix: corroborated / contradicted / unexamined / unverifiable-as-framed | none |
 | G6 | `method_audit_report` | Method-audit checklist, indices, graded findings, red-flag routing, report emission | unresolved G1 blockers on any quoted span |
 
-Spans that fail G1 are marked `NOT_ASSESSABLE` and may still appear in the report, but only
-as "requires audio verification" — never as substantive findings.
+Spans that fail G1 are marked `NOT_ASSESSABLE` and may still appear in Track A, but only as
+"requires audio verification." While any critical span remains unresolved, G2–G6
+substantive derivation is blocked. This prevents sequence, timing, and absence rules from
+bridging across transcript content whose meaning is unknown.
 
 ## 3. Data model
 

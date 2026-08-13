@@ -40,6 +40,12 @@ case_dana_0818/
 Check the G0 block: hash present, duration reconciled, gaps listed. A duration mismatch is
 an integrity issue, not a rounding artifact — resolve it before continuing.
 
+`p2c verify` recomputes hashes for preserved files and their `artifacts.jsonl` indexes, but
+those sidecar indexes are not independently signed or anchored outside the case directory.
+A person able to rewrite both an artifact and its index can therefore defeat that local
+check. For adversarial chain-of-custody needs, retain the manifest/index digest in a signed
+or access-controlled external audit system.
+
 ## 2. Assign roles and identities
 
 Edit `manifest.json` speakers. Two separate fields, deliberately:
@@ -107,7 +113,8 @@ Prioritize these for word-for-word checking, in this order:
 6. Any span with dense pauses, where transcription hallucination risk is highest.
 
 If G1 blocks, it is doing its job. Resolve or mark each critical discrepancy; unresolved
-spans come out as `NOT_ASSESSABLE` rather than as findings.
+spans come out as `NOT_ASSESSABLE`, and Track B/C analysis remains suppressed until the
+critical transcript discrepancies are resolved against the audio.
 
 ## 4. Read the report in track order, not in interest order
 
