@@ -1,7 +1,7 @@
 """Fact provenance graph builder (Basis: fact-provenance)."""
 from __future__ import annotations
 from p2c.config import EngineConfig
-from p2c.models import FactNode, GateCheck, GateResult, GateStatus, InterviewerActLabel, QuestionAnalysis, QuestionType, Session, SpeakerRole
+from p2c.models import FactNode, GateCheck, GateResult, GateStatus, InterviewerActLabel, QuestionAnalysis, QuestionType, Session, SpeakerRole, Utterance
 from p2c.util import token_set_similarity
 
 _INTERVIEWER = {SpeakerRole.INTERVIEWER, SpeakerRole.SECOND_INTERVIEWER}
@@ -47,11 +47,11 @@ def build(session: Session, cfg: EngineConfig, claims, questions, acts, response
             if not _substantive(proposition):
                 continue
             anchors = _record_anchors(proposition)
-            matches = [u for u in ordered if token_set_similarity(proposition, u.text) >= threshold
+            matches: list[Utterance] = [u for u in ordered if token_set_similarity(proposition, u.text) >= threshold
                        or bool(anchors and anchors & _record_anchors(u.text))]
             if not matches:
-                matches = [session.utterance(claim.source_utterance_ids[0])] if claim.source_utterance_ids else []
-            matches = [u for u in matches if u is not None]
+                source = session.utterance(claim.source_utterance_ids[0]) if claim.source_utterance_ids else None
+                matches = [source] if source is not None else []
             first = min(matches, key=lambda u: (u.start_ms, u.end_ms))
             subject_mentions = [u for u in matches if session.role_of(u.speaker_cluster) is SpeakerRole.SUBJECT]
             first_subject = min(subject_mentions, key=lambda u: (u.start_ms, u.end_ms), default=None)

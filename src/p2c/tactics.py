@@ -7,9 +7,10 @@ Rule ids and detector docstrings retain the taxonomy's research-basis anchors, n
 
 from __future__ import annotations
 
-from collections import Counter, defaultdict
-from typing import Any
 import re
+from collections import Counter, defaultdict
+from itertools import pairwise
+from typing import Any
 
 from p2c.config import EngineConfig
 from p2c.models import (
@@ -143,36 +144,61 @@ def _proposition(utterance: Utterance, question: QuestionAnalysis | None) -> str
 
 
 def _phase_for(
-    utterance: Utterance, acts_at: list[InterviewerAct], duration_ms: int, *,
-    has_open: bool, recent_accusatorial: bool, recent_assessment: bool,
+    acts_at: list[InterviewerAct],
 ) -> InterviewPhase:
-    """Use a one-minute sliding act window to make phase assignment auditable."""
-    if duration_ms and utterance.start_ms >= duration_ms * 0.90:
-        return InterviewPhase.CLOSURE
+    """Assign a phase from observed events rather than elapsed-time percentages."""
     labels = {label for act in acts_at for label in act.labels}
-    if labels & _ACCUSATORIAL or recent_accusatorial:
+    if InterviewerActLabel.CLOSURE_SUMMARY in labels:
+        return InterviewPhase.CLOSURE
+    if labels & _ACCUSATORIAL:
         return InterviewPhase.ADMISSION_SEEKING
-    if labels & {InterviewerActLabel.EVIDENCE_DISCLOSURE, InterviewerActLabel.EVIDENCE_CHALLENGE} or recent_assessment:
-        return InterviewPhase.ASSESSMENT
-    if has_open or utterance.start_ms > 0:
-        return InterviewPhase.INFORMATIONAL
-    return InterviewPhase.INTRODUCTORY
+    if labels & {
+        InterviewerActLabel.EVIDENCE_CHALLENGE,
+        InterviewerActLabel.IMPEACHMENT_CHALLENGE,
+        InterviewerActLabel.NEGATIVE_FEEDBACK,
+    }:
+        return InterviewPhase.CHALLENGE
+    if labels & {
+        InterviewerActLabel.EVIDENCE_DISCLOSURE,
+        InterviewerActLabel.PRIOR_STATEMENT_DISCLOSURE,
+    }:
+        return InterviewPhase.EVIDENCE_PRESENTATION
+    if InterviewerActLabel.OPEN_ACCOUNT_REQUEST in labels:
+        return InterviewPhase.FREE_ACCOUNT
+    if labels & {
+        InterviewerActLabel.COMPREHENSION_CHECK,
+        InterviewerActLabel.FORMULATION,
+        InterviewerActLabel.CORRECTION_INVITED,
+        InterviewerActLabel.QUESTION_REPHRASED,
+        InterviewerActLabel.QUESTION_REPEATED_UNCHANGED,
+    }:
+        return InterviewPhase.CLARIFICATION
+    if labels & {
+        InterviewerActLabel.PROCEDURAL_EXPLANATION,
+        InterviewerActLabel.GROUND_RULES_EXPLAINED,
+    }:
+        return InterviewPhase.ORIENTATION
+    if InterviewerActLabel.AUTONOMY_SUPPORT in labels:
+        return InterviewPhase.PROCEDURAL_PAUSE
+    if labels & {InterviewerActLabel.RAPPORT, InterviewerActLabel.ACTIVE_LISTENING}:
+        return InterviewPhase.ENGAGEMENT
+    return InterviewPhase.INFORMATIONAL
 
 
 def _phase_spans(acts: list[InterviewerAct], duration_ms: int) -> list[PhaseSpan]:
     """Coalesce temporal phase assignments into non-overlapping phase spans."""
     ordered = sorted(acts, key=lambda act: (act.start_ms, act.end_ms))
     if not ordered:
-        return [PhaseSpan(InterviewPhase.INTRODUCTORY, 0, duration_ms, "sliding act density")]
+        return [PhaseSpan(InterviewPhase.ORIENTATION, 0, duration_ms, "event-driven phase coding")]
     spans: list[PhaseSpan] = []
     current = ordered[0].phase or InterviewPhase.INTRODUCTORY
     start = 0
     for act in ordered[1:]:
         phase = act.phase or current
         if phase != current:
-            spans.append(PhaseSpan(current, start, act.start_ms, "sliding act density"))
+            spans.append(PhaseSpan(current, start, act.start_ms, "event-driven phase coding"))
             current, start = phase, act.start_ms
-    spans.append(PhaseSpan(current, start, duration_ms, "sliding act density"))
+    spans.append(PhaseSpan(current, start, duration_ms, "event-driven phase coding"))
     return spans
 
 
@@ -205,10 +231,10 @@ def analyze(
             labels: list[InterviewerActLabel] = []
             ids: list[str] = []
             matched: list[str] = []
-            for label in InterviewerActLabel:
-                hits = _find_hits(cfg, "interviewer_acts", label.value, utterance.text)
+            for act_label in InterviewerActLabel:
+                hits = _find_hits(cfg, "interviewer_acts", act_label.value, utterance.text)
                 if hits:
-                    labels.append(label)
+                    labels.append(act_label)
                     ids.extend(rule_id for rule_id, _ in hits)
                     matched.extend(span for _, span in hits)
             if labels:
@@ -219,9 +245,9 @@ def analyze(
             c_labels: list[CoercionObservationLabel] = []
             c_ids: list[str] = []
             c_matched: list[str] = []
-            for label in CoercionObservationLabel:
+            for coercion_label in CoercionObservationLabel:
                 # Structural labels are handled below. Break denial additionally needs context.
-                if label in {
+                if coercion_label in {
                     CoercionObservationLabel.EXIT_REQUEST_UNHONORED,
                     CoercionObservationLabel.REPRESENTATION_REQUEST_UNHONORED,
                     CoercionObservationLabel.REPEATED_PRESSURE_AFTER_DENIAL,
@@ -229,14 +255,14 @@ def analyze(
                     CoercionObservationLabel.LATE_HOUR,
                 }:
                     continue
-                hits = _find_hits(cfg, "coercion_observations", label.value, utterance.text)
-                if label is CoercionObservationLabel.BREAK_REQUEST_DENIED and hits:
+                hits = _find_hits(cfg, "coercion_observations", coercion_label.value, utterance.text)
+                if coercion_label is CoercionObservationLabel.BREAK_REQUEST_DENIED and hits:
                     previous = utterances[utterances.index(utterance) - 1] if utterances.index(utterance) else None
                     prior_response = response_by_id.get(previous.utterance_id) if previous else None
                     if not prior_response or SubjectResponseLabel.BREAK_REQUEST not in prior_response.labels:
                         hits = []
                 if hits:
-                    c_labels.append(label)
+                    c_labels.append(coercion_label)
                     c_ids.extend(rule_id for rule_id, _ in hits)
                     c_matched.extend(span for _, span in hits)
             if c_labels:
@@ -245,10 +271,10 @@ def analyze(
         p_labels: list[ProcessFlagLabel] = []
         p_ids: list[str] = []
         p_matched: list[str] = []
-        for label in ProcessFlagLabel:
-            hits = _find_hits(cfg, "process_events", label.value, utterance.text)
+        for process_label in ProcessFlagLabel:
+            hits = _find_hits(cfg, "process_events", process_label.value, utterance.text)
             if hits:
-                p_labels.append(label)
+                p_labels.append(process_label)
                 p_ids.extend(rule_id for rule_id, _ in hits)
                 p_matched.extend(span for _, span in hits)
         if p_labels:
@@ -261,6 +287,47 @@ def analyze(
                     audio_verified=utterance.audio_verified, flags=list(dict.fromkeys(p_labels)),
                 )
             )
+
+    # Repair strategy after an explicit clarification request or misunderstanding.
+    repair_labels = {
+        SubjectResponseLabel.CLARIFICATION_REQUEST,
+        SubjectResponseLabel.MISUNDERSTANDING_STATED,
+    }
+    for response in responses:
+        if not (repair_labels & set(response.labels)):
+            continue
+        trouble_question = question_by_id.get(response.responds_to_utterance_id or "")
+        trouble_turn = by_id.get(trouble_question.utterance_id) if trouble_question else None
+        followup = next(
+            (
+                turn
+                for turn in utterances
+                if _is_interviewer(session, turn) and turn.start_ms >= response.end_ms
+            ),
+            None,
+        )
+        if trouble_turn is None or followup is None:
+            continue
+        similarity = token_set_similarity(
+            _proposition(trouble_turn, trouble_question),
+            _proposition(followup, question_by_id.get(followup.utterance_id)),
+        )
+        unchanged = similarity >= float(
+            cfg.settings["repetition_similarity_threshold"]
+        )
+        _merge_act(
+            acts,
+            act_by_utt,
+            followup,
+            (
+                InterviewerActLabel.QUESTION_REPEATED_UNCHANGED
+                if unchanged
+                else InterviewerActLabel.QUESTION_REPHRASED
+            ),
+            "A-QU-1" if unchanged else "A-QR-1",
+            followup.text,
+            tier=EvidenceTier.MEASUREMENT,
+        )
 
     # Denial interruption.
     for event in interaction.get("interruptions", []):
@@ -318,7 +385,7 @@ def analyze(
         if len(content_words(turn.text)) >= 6
     ]
     in_shift_run = False
-    for previous, current in zip(substantive, substantive[1:]):
+    for previous, current in pairwise(substantive):
         previous_words = [word for word in content_words(previous.text) if word not in recurring_domain]
         current_words = [word for word in content_words(current.text) if word not in recurring_domain]
         # No non-domain lexical material means no auditable topic comparison.
@@ -362,13 +429,13 @@ def analyze(
         )
         questioned = next((turn for turn in future if turn.utterance_id in question_by_id or "?" in turn.text), None)
         if not acknowledged and questioned:
-            label = (
+            coercion_label = (
                 CoercionObservationLabel.REPRESENTATION_REQUEST_UNHONORED
                 if SubjectResponseLabel.REPRESENTATION_REQUEST in response.labels
                 else CoercionObservationLabel.EXIT_REQUEST_UNHONORED
             )
-            rule = "C-RU-1" if label is CoercionObservationLabel.REPRESENTATION_REQUEST_UNHONORED else "C-EX-1"
-            coercion.append(_coercion(questioned, [label], [rule], [questioned.text],
+            rule = "C-RU-1" if coercion_label is CoercionObservationLabel.REPRESENTATION_REQUEST_UNHONORED else "C-EX-1"
+            coercion.append(_coercion(questioned, [coercion_label], [rule], [questioned.text],
                                       detector="structural:process-events", tier=EvidenceTier.MEASUREMENT))
 
     fatigue = interaction.get("fatigue", {})
@@ -382,7 +449,7 @@ def analyze(
                                   [str(fatigue.get("late_hour_note", ""))], detector="structural:late-hour",
                                   tier=EvidenceTier.MEASUREMENT))
 
-    # Timeline phase density and first-anchor times.
+    # Event-driven phases and first-anchor times.
     duration_ms = int(interaction.get("session_duration_ms", session.transcript_duration_ms))
     first_open = min(
         (act.start_ms for act in acts if InterviewerActLabel.OPEN_ACCOUNT_REQUEST in act.labels),
@@ -398,16 +465,7 @@ def analyze(
     )
     for act in acts:
         related = [candidate for candidate in acts if candidate.utterance_id == act.utterance_id]
-        window = [candidate for candidate in acts if act.start_ms - 60_000 <= candidate.start_ms <= act.start_ms]
-        act.phase = _phase_for(
-            by_id[act.utterance_id], related, duration_ms,
-            has_open=first_open is not None and act.start_ms >= first_open,
-            recent_accusatorial=any(set(candidate.labels) & _ACCUSATORIAL for candidate in window),
-            recent_assessment=any(
-                set(candidate.labels) & {InterviewerActLabel.EVIDENCE_DISCLOSURE, InterviewerActLabel.EVIDENCE_CHALLENGE}
-                for candidate in window
-            ),
-        )
+        act.phase = _phase_for(related)
     premature = first_accusatorial is not None and (
         first_open is None or first_accusatorial < first_open
     ) and (
@@ -419,7 +477,7 @@ def analyze(
         first_open_account_request_ms=first_open,
         first_evidence_disclosure_ms=first_evidence,
         premature_escalation=premature,
-        basis="sliding act density; accusatorial-loading and peace-free-recall",
+        basis="event-driven phase coding; accusatorial-loading and peace-free-recall",
     )
 
     # Post-confrontation contamination timing flag, intentionally mutable per interface.

@@ -14,7 +14,13 @@ keywords = ["plaud", "transcript", "investigative interview", "forensic", "audit
 dependencies = ["pyyaml>=6.0"]
 
 [project.optional-dependencies]
-dev = ["pytest>=8.0"]
+dev = [
+    "mypy>=1.10",
+    "pytest>=8.0",
+    "pytest-cov>=5.0",
+    "ruff>=0.6",
+    "types-PyYAML>=6.0",
+]
 fuzzy = ["rapidfuzz>=3.0"]
 asr = ["openai-whisper>=20231117"]
 
@@ -29,6 +35,13 @@ where = ["src"]
 
 [tool.setuptools.package-data]
 p2c = ["llm/prompts/*.md"]
+
+[tool.setuptools.data-files]
+"share/p2c/config" = ["config/taxonomy.yaml"]
+"share/p2c/config/policy_packs" = [
+    "config/policy_packs/us_federal_custodial.yaml",
+    "config/policy_packs/us_tn_employment.yaml",
+]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

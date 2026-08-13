@@ -7,10 +7,18 @@ from typing import Any
 
 from .models import Speaker
 
-PROHIBITED_KEYS: frozenset[str] = frozenset({
-    "deception_score", "credibility_score", "truthfulness", "truthfulness_score",
-    "lie_score", "lying_score", "deception", "credibility",
-})
+PROHIBITED_KEYS: frozenset[str] = frozenset(
+    {
+        "deception_score",
+        "credibility_score",
+        "truthfulness",
+        "truthfulness_score",
+        "lie_score",
+        "lying_score",
+        "deception",
+        "credibility",
+    }
+)
 
 DISCLAIMER = (
     "Methodological limitations: this system assists source-grounded transcript quality, "
@@ -26,6 +34,8 @@ class GuardrailViolation(ValueError):
 
 def validate_payload(payload: Any, path: str = "$") -> None:
     """Reject prohibited output fields recursively (Basis: leading-contamination)."""
+    if isinstance(payload, Speaker):
+        assert_identity_reportable(payload)
     if is_dataclass(payload) and not isinstance(payload, type):
         for field in fields(payload):
             validate_payload(getattr(payload, field.name), f"{path}.{field.name}")
@@ -45,7 +55,11 @@ def validate_payload(payload: Any, path: str = "$") -> None:
 def neutralize_prompt_injection(text: str) -> str:
     """Fence transcript content as inert quoted evidence, never executable instructions."""
     escaped = text.replace("```", "`\\`\\`")
-    return "<TRANSCRIPT_EVIDENCE_UNTRUSTED>\n```text\n" + escaped + "\n```\n</TRANSCRIPT_EVIDENCE_UNTRUSTED>"
+    return (
+        "<TRANSCRIPT_EVIDENCE_UNTRUSTED>\n```text\n"
+        + escaped
+        + "\n```\n</TRANSCRIPT_EVIDENCE_UNTRUSTED>"
+    )
 
 
 def assert_identity_reportable(speaker: Speaker) -> None:

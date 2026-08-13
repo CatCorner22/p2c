@@ -31,7 +31,7 @@ case_dana_0818/
   manifest.json
   layers/00_plaud/      original Plaud export, hashed, never edited
   layers/10_reference/  human verbatim transcript, when produced
-  layers/20_auto/       machine annotations
+  layers/20_auto/       immutable timestamped/content-addressed machine-analysis runs
   layers/30_human/      reviewer corrections and adjudications
   audit.log
   reports/
@@ -47,9 +47,40 @@ Edit `manifest.json` speakers. Two separate fields, deliberately:
 * `speaker_cluster` — what the diarizer produced. Never a person.
 * `speaker_identity` + `identity_basis` — who it is and how you know.
 
+Example:
+
+```json
+"speakers": [
+  {"speaker_cluster": "Speaker 1", "role": "interviewer"},
+  {
+    "speaker_cluster": "Speaker 2",
+    "role": "subject",
+    "speaker_identity": "Name confirmed by reviewer",
+    "identity_basis": "manual_confirmed_against_audio"
+  }
+]
+```
+
+There is no name-based role inference. If the manifest does not assign a role and the
+literal cluster label is not `Interviewer`, `Subject`, or `Second Interviewer`, that
+speaker remains `unknown` and is excluded from conduct metrics.
+
 The engine will refuse to print an identity whose basis is `diarization_only` or
 `plaud_auto_label`. To report an identity, listen to the audio and set
 `manual_confirmed_against_audio`, or point at an on-record self-identification.
+
+### Declare the conversation setting and context
+
+In the same manifest, set `conversation.setting` explicitly. Use `unknown` when the record
+does not establish whether the exchange was an investigative interview, workplace
+interview, deposition, direct examination, cross-examination, or ordinary conversation.
+Do not choose a setting merely because the questions are leading.
+
+Add `conversation.documented_context` only for sourced facts such as interpreter use,
+language access, documented sleep loss, stated pain, or another factor relevant to human
+interpretation. Use `source: documented_metadata`, or use `self_reported_on_record` with a
+valid `utterance_id`. Do not enter inferred anxiety, trauma, disability, intoxication,
+suggestibility, diagnosis, or hidden emotion.
 
 ## 3. Verbatim reconciliation — the gate that actually protects you
 
@@ -61,6 +92,9 @@ silences. Then:
 p2c analyze --case ./case_dana_0818/ --reference ./originals/verbatim.srt \
             --evidence ./originals/evidence.yaml --policy us_tn_employment
 ```
+
+The reference transcript and evidence registry are copied into `layers/10_reference/`
+with content-addressed filenames before analysis.
 
 Prioritize these for word-for-word checking, in this order:
 

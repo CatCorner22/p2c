@@ -6,7 +6,7 @@ from p2c.models import AnalysisResult, EvidenceTier, Finding, FindingStrength, R
 def test_report_has_required_sections_and_valid_json():
  s,e,_=load_case('samples/case_demo',reference='samples/case_demo/reference_transcript.srt',evidence='samples/case_demo/evidence.yaml')
  r=analyze_session(s,load_config(policy_pack='us_tn_employment'),exhibits=e); text=render_markdown(r)
- for heading in ('## DISCLAIMER','## Track A','## Track B','### Escalation timeline','### Question-type profile','### Interviewer-act frequency','### Subject-response coding','### Interaction metrics','### Indices','### Research-only measures (non-diagnostic)','## Track C','### Claim decomposition','### Collision matrix','#### Unexamined evidence callout','### Fact provenance','## Appendices','### Sources'): assert heading in text
+ for heading in ('## DISCLAIMER','## Track A','## Track B','### Escalation timeline','### Question-type profile','### Interviewer-act frequency','### Subject-response coding','### Multi-turn interaction sequences','### Interaction conditions relevant to interpretation','### Interaction metrics','### Indices','### Research-only measures (non-diagnostic)','## Track C','### Claim decomposition','### Collision matrix','#### Unexamined evidence callout','### Fact provenance','## Appendices','### Sources'): assert heading in text
  assert 'Transcript-only review — no audio verification possible' in text
  assert 'Engine: `0.1.0`' in text and 'critical_tokens' not in text
  assert all(finding.verbatim_quote and finding.timestamp_ms is not None for finding in r.findings if finding.track=='C')

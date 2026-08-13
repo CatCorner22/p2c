@@ -19,7 +19,7 @@ Three tracks that are never fused into a single score:
 | Track | Output |
 |---|---|
 | **A — Integrity** | Critical-token discrepancies (dropped negations, wrong amounts, wrong names/dates), omissions, hallucination candidates, speaker-attribution risk, Auto-Polish detection, spans requiring audio verification |
-| **B — Conduct & process** | Escalation timeline, question-type profile, interviewer-act log, coercion observations with verbatim quotes, process flags, policy mismatches, interaction measurements, indices with components |
+| **B — Conduct & process** | Declared setting, event-driven conversation map, question profile, repair/formulation/challenge/answer-change sequences, documented and self-reported interaction conditions, interviewer acts, process flags, and interaction measurements |
 | **C — Claims & evidence** | Claim decomposition, claim × exhibit collision matrix, fact provenance and contamination, unexamined-evidence list |
 
 Every reportable item carries a millisecond timestamp, a verbatim quote, a rule id, an
@@ -53,6 +53,33 @@ p2c verify   --case ./case_dana/
 p2c taxonomy --list
 ```
 
+`ingest` writes a versioned manifest containing the SHA-256 and byte size of every
+preserved source. `analyze` stores each run in a new content-addressed directory under
+`layers/20_auto/`; `report` and `verify` load only strictly validated JSON, never Python
+object serialization. Reference transcripts and evidence registries are copied into the
+case before use.
+
+The case manifest can declare the interaction setting and documented context; neither is
+inferred from conversational style:
+
+```json
+{
+  "conversation": {
+    "setting": "cross_examination",
+    "documented_context": [
+      {
+        "kind": "language_access",
+        "source": "documented_metadata",
+        "description": "An interpreter was scheduled for the session."
+      }
+    ]
+  }
+}
+```
+
+Allowed settings are `unknown`, `investigative_interview`, `workplace_interview`,
+`deposition`, `direct_examination`, `cross_examination`, and `ordinary_conversation`.
+
 A worked example lives in [`samples/case_demo/`](samples/case_demo).
 
 ## The gate pipeline
@@ -64,7 +91,7 @@ Nothing scores until the gate before it clears.
 | **G0** `intake_integrity` | Hashing, media metadata, duration reconciliation, gap detection, chain of custody |
 | **G1** `verbatim_reconciliation` | Alignment against a human/independent transcript, WER/CER, critical-token diff, omission and hallucination screening, Auto-Polish detection |
 | **G2** `interaction_structure` | Talk share, interruptions, latency, silences, fatigue markers |
-| **G3** `tactic_coding` | Question typing, interviewer acts, subject responses, coercion observations, process events, escalation timeline |
+| **G3** `tactic_coding` | Question typing, interviewer acts, subject responses, coercion observations, process events, event-driven phases, and multi-turn sequences |
 | **G4** `claims_provenance` | Claim decomposition, fact-source graph, contamination detection |
 | **G5** `evidence_collision` | Corroborated / contradicted / **unexamined** / unverifiable-as-framed |
 | **G6** `method_audit_report` | Method audit, indices, graded findings, red-flag routing, report |
@@ -78,6 +105,11 @@ low-confidence findings.
   the schema validator rejects those keys outright.
 - Demeanor, tone, pauses, disfluency, pronoun use, and verb tense are `RESEARCH_ONLY` and
   excluded from red-flag surfaces.
+- Context factors must be declared metadata, explicit on-record self-reports, or observable
+  interaction events. The engine does not infer trauma, anxiety, disability, intoxication,
+  suggestibility, diagnosis, or hidden emotion from conversational style.
+- Leading-question counts are setting-aware. In declared cross-examination they describe
+  answer restriction and provenance, not misconduct or credibility.
 - No legality verdicts. Policy packs emit only "Potential mismatch with configured policy;
   legal/process review required."
 - Diarization clusters are never identities. Identity requires an explicit

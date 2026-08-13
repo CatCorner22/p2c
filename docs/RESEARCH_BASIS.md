@@ -269,6 +269,65 @@ Forced-choice and stacked questions are recorded with the alternatives supplied 
 lowered answer-attribution confidence, because it becomes ambiguous which proposition an
 answer addressed.
 
+## conversation-repair
+
+Conversation analysis treats repair as a sequential phenomenon: a trouble source, a
+repair initiation, the repair attempt, and evidence of resolution or continued trouble.
+P2C therefore retains the preceding and following turns and distinguishes a rephrased
+question from one repeated substantially unchanged. It does not infer why trouble arose.
+Basis: [Schegloff, Jefferson & Sacks on repair](https://www.troyspier.com/assets/files/bibliographies/discourse/schegloff_jefferson_sacks_preference_self_correction.pdf).
+
+## interviewer-formulation
+
+An interviewer formulation selects and retells material from a prior account, then makes
+confirmation relevant. The next response may accept, reject, correct, or transform the
+formulation. P2C records the source turns and lexical additions; lexical difference is not
+treated as proof that the meaning changed. Basis:
+[Diepeveen on suspect responses to police formulations](https://www.sciencedirect.com/science/article/pii/S0378216623002874) and
+[Haworth on the discursive construction of interview evidence](https://academic.oup.com/applij/article/38/2/194/2951621).
+
+## cross-examination-question-design
+
+Leading questions are ordinarily permitted on cross-examination under Federal Rule of
+Evidence 611, so their presence is not an impropriety finding. Negative, double-negative,
+compound, declarative, agreement-tag, prior-statement, and answer-restriction forms are
+recorded because they affect answer mapping and proposition provenance. Adult experimental
+results are mixed and do not justify individual credibility conclusions. Basis:
+[Federal Rule of Evidence 611](https://www.law.cornell.edu/rules/fre/rule_611) and
+[Wade & Spearing 2023](https://www.tandfonline.com/doi/pdf/10.1080/09658211.2022.2129066).
+
+## memory-demand
+
+Requests for exact detail, records-versus-memory statements, cognitive-load demands, and
+retrieval support are separated. Cognitive Interview research supports non-leading
+retrieval routes as a recall aid, not a lie-detection method; demands for precision are not
+measurements of memory capacity or accuracy. Basis:
+[Memon, Meissner & Fraser 2010](https://pure.royalholloway.ac.uk/en/publications/the-cognitive-interview-a-meta-analytic-review-and-study-space-an/).
+
+## explicit-context-only
+
+Language access, interpreter use, pain, medication, sleep loss, fatigue, or an emotional
+state may be relevant when documented or explicitly stated. P2C does not infer disability,
+trauma, anxiety, intoxication, suggestibility, or diagnosis from conversational style.
+Population research supports recording context and accommodations, not profiling an
+individual. Basis: [Frenda et al. 2016](https://pubmed.ncbi.nlm.nih.gov/26858426/) and
+[Hale et al. on interpreter intervention](https://www.tandfonline.com/doi/full/10.1080/15614263.2013.809929).
+
+## autonomy-support
+
+Ground rules, permission not to guess, permission to correct, breaks, and comprehension
+checks are observable support behaviors. Their presence does not establish understanding,
+voluntariness, or practical effect, and must be considered alongside later conduct. Basis:
+[Méndez Principles](https://www.american.edu/wcl/impact/initiatives-programs/center/publications/documents/upload/mendez-principles.pdf).
+
+## context-aware-phases
+
+Conversation phases are triggered by observable events such as ground rules, free-account
+requests, evidence disclosure, challenge, procedural pause, and explicit closure. Elapsed
+percentage is not a phase detector; in particular, the last ten percent is not presumed to
+be closure. This design follows event- and process-based interviewing guidance in the
+[Méndez Principles](https://www.american.edu/wcl/impact/initiatives-programs/center/publications/documents/upload/mendez-principles.pdf).
+
 ---
 
 ## Anchor index
@@ -306,3 +365,10 @@ Config `basis:` values map to the sections above as follows.
 | `process-events`, `process-transparency` | process-events / process-transparency |
 | `forensic-record-integrity` | forensic-record-integrity |
 | `alternative-question`, `question-stacking` | alternative-question / question-stacking |
+| `conversation-repair` | conversation-repair |
+| `interviewer-formulation` | interviewer-formulation |
+| `cross-examination-question-design` | cross-examination-question-design |
+| `memory-demand` | memory-demand |
+| `explicit-context-only` | explicit-context-only |
+| `autonomy-support` | autonomy-support |
+| `context-aware-phases` | context-aware-phases |

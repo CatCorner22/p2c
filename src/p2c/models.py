@@ -78,6 +78,26 @@ class SpeakerRole(str, enum.Enum):
     UNKNOWN = "unknown"
 
 
+class ConversationSetting(str, enum.Enum):
+    """Interaction setting supplied by the case manifest, never inferred from wording."""
+
+    UNKNOWN = "unknown"
+    INVESTIGATIVE_INTERVIEW = "investigative_interview"
+    WORKPLACE_INTERVIEW = "workplace_interview"
+    DEPOSITION = "deposition"
+    DIRECT_EXAMINATION = "direct_examination"
+    CROSS_EXAMINATION = "cross_examination"
+    ORDINARY_CONVERSATION = "ordinary_conversation"
+
+
+class ContextSource(str, enum.Enum):
+    """Permitted source for a contextual factor."""
+
+    DOCUMENTED_METADATA = "documented_metadata"
+    SELF_REPORTED_ON_RECORD = "self_reported_on_record"
+    OBSERVED_ON_RECORD = "observed_on_record"
+
+
 class QuestionType(str, enum.Enum):
     OPEN_INVITATION = "OPEN_INVITATION"
     OPEN_PROBE = "OPEN_PROBE"
@@ -93,6 +113,14 @@ class QuestionType(str, enum.Enum):
     CLARIFICATION = "CLARIFICATION"
     SUMMARY_CHECKBACK = "SUMMARY_CHECKBACK"
     REPEATED_PROPOSITION = "REPEATED_PROPOSITION"
+    DECLARATIVE_QUESTION = "DECLARATIVE_QUESTION"
+    AGREEMENT_TAG = "AGREEMENT_TAG"
+    NEGATIVE_POLARITY = "NEGATIVE_POLARITY"
+    DOUBLE_NEGATIVE = "DOUBLE_NEGATIVE"
+    WHY_CAUSAL_REQUEST = "WHY_CAUSAL_REQUEST"
+    FORMULATION_CONFIRMATION = "FORMULATION_CONFIRMATION"
+    PRIOR_STATEMENT_CONFIRMATION = "PRIOR_STATEMENT_CONFIRMATION"
+    PRECISION_DEMAND = "PRECISION_DEMAND"
 
 
 class InterviewerActLabel(str, enum.Enum):
@@ -123,6 +151,21 @@ class InterviewerActLabel(str, enum.Enum):
     TIME_PRESSURE = "TIME_PRESSURE"
     COGNITIVE_LOAD_DEMAND = "COGNITIVE_LOAD_DEMAND"
     INTERVIEWER_SUMMARY_ADOPTION_REQUEST = "INTERVIEWER_SUMMARY_ADOPTION_REQUEST"
+    GROUND_RULES_EXPLAINED = "GROUND_RULES_EXPLAINED"
+    AUTONOMY_SUPPORT = "AUTONOMY_SUPPORT"
+    COMPREHENSION_CHECK = "COMPREHENSION_CHECK"
+    MEMORY_SUPPORT_PROMPT = "MEMORY_SUPPORT_PROMPT"
+    FORMULATION = "FORMULATION"
+    CORRECTION_INVITED = "CORRECTION_INVITED"
+    NEGATIVE_FEEDBACK = "NEGATIVE_FEEDBACK"
+    QUESTION_REPHRASED = "QUESTION_REPHRASED"
+    QUESTION_REPEATED_UNCHANGED = "QUESTION_REPEATED_UNCHANGED"
+    PRIOR_STATEMENT_DISCLOSURE = "PRIOR_STATEMENT_DISCLOSURE"
+    IMPEACHMENT_CHALLENGE = "IMPEACHMENT_CHALLENGE"
+    EXPLANATION_INVITED = "EXPLANATION_INVITED"
+    ANSWER_RESTRICTION = "ANSWER_RESTRICTION"
+    LEXICAL_REFRAMING = "LEXICAL_REFRAMING"
+    CLOSURE_SUMMARY = "CLOSURE_SUMMARY"
 
 
 class SubjectResponseLabel(str, enum.Enum):
@@ -144,6 +187,9 @@ class SubjectResponseLabel(str, enum.Enum):
     SELF_CORRECTION = "SELF_CORRECTION"
     REPRESENTATION_REQUEST = "REPRESENTATION_REQUEST"
     BREAK_REQUEST = "BREAK_REQUEST"
+    MISUNDERSTANDING_STATED = "MISUNDERSTANDING_STATED"
+    PRECISION_DECLINED = "PRECISION_DECLINED"
+    NO_BASIS_TO_KNOW = "NO_BASIS_TO_KNOW"
 
 
 class CoercionObservationLabel(str, enum.Enum):
@@ -177,11 +223,48 @@ class ProcessFlagLabel(str, enum.Enum):
 
 
 class InterviewPhase(str, enum.Enum):
+    # Legacy values remain loadable for compatibility with saved analysis runs.
     INTRODUCTORY = "INTRODUCTORY"
     INFORMATIONAL = "INFORMATIONAL"
     ASSESSMENT = "ASSESSMENT"
     ADMISSION_SEEKING = "ADMISSION_SEEKING"
     CLOSURE = "CLOSURE"
+    ORIENTATION = "ORIENTATION"
+    ENGAGEMENT = "ENGAGEMENT"
+    FREE_ACCOUNT = "FREE_ACCOUNT"
+    CLARIFICATION = "CLARIFICATION"
+    EVIDENCE_PRESENTATION = "EVIDENCE_PRESENTATION"
+    CHALLENGE = "CHALLENGE"
+    PROCEDURAL_PAUSE = "PROCEDURAL_PAUSE"
+
+
+class InteractionSequenceKind(str, enum.Enum):
+    REPAIR = "REPAIR"
+    FORMULATION = "FORMULATION"
+    CHALLENGE = "CHALLENGE"
+    ANSWER_CHANGE = "ANSWER_CHANGE"
+    MEMORY_DEMAND = "MEMORY_DEMAND"
+
+
+class InteractionSequenceOutcome(str, enum.Enum):
+    ACCEPTED = "ACCEPTED"
+    REJECTED = "REJECTED"
+    TRANSFORMED = "TRANSFORMED"
+    RESPONDED = "RESPONDED"
+    NO_RESPONSE = "NO_RESPONSE"
+    RESOLVED = "RESOLVED"
+    UNRESOLVED = "UNRESOLVED"
+    CHANGED = "CHANGED"
+
+
+class InteractionConditionCategory(str, enum.Enum):
+    COMPREHENSION_LANGUAGE = "COMPREHENSION_LANGUAGE"
+    MEMORY = "MEMORY"
+    SOCIAL_PRESSURE = "SOCIAL_PRESSURE"
+    PHYSICAL_CONTEXT = "PHYSICAL_CONTEXT"
+    SELF_REPORTED_CONTEXT = "SELF_REPORTED_CONTEXT"
+    AUTONOMY_SUPPORT = "AUTONOMY_SUPPORT"
+    RESPONSE_SHIFT = "RESPONSE_SHIFT"
 
 
 class DiscrepancyKind(str, enum.Enum):
@@ -327,6 +410,24 @@ class SummaryArtifact:
 
 
 @dataclass
+class DocumentedContextFactor:
+    """Context supplied as metadata or stated explicitly in the record.
+
+    The engine does not infer hidden psychological or medical states. ``description``
+    records only what the source says; ``notes`` may document collection limitations.
+    """
+
+    factor_id: str = field(default_factory=lambda: _new_id("ctx"))
+    kind: str = "other"
+    source: ContextSource = ContextSource.DOCUMENTED_METADATA
+    description: str = ""
+    utterance_id: str | None = None
+    start_ms: int | None = None
+    verbatim_quote: str = ""
+    notes: list[str] = field(default_factory=list)
+
+
+@dataclass
 class Session:
     session_id: str = field(default_factory=lambda: _new_id("sess"))
     case_ref: str | None = None
@@ -334,6 +435,8 @@ class Session:
     display_timezone: str | None = None
     jurisdiction: str | None = None
     interview_type: str | None = None  # subject | witness | audit | HR | deposition
+    conversation_setting: ConversationSetting = ConversationSetting.UNKNOWN
+    documented_context: list[DocumentedContextFactor] = field(default_factory=list)
     consent_basis: str | None = None
     audio: AudioIntegrity = field(default_factory=AudioIntegrity)
     plaud: PlaudArtifacts = field(default_factory=PlaudArtifacts)
@@ -403,7 +506,9 @@ class InterviewerAct(Annotation):
     labels: list[InterviewerActLabel] = field(default_factory=list)
     phase: InterviewPhase | None = None
     evidence_refs: list[str] = field(default_factory=list)
-    evidence_status: str | None = None  # verified|partly_verified|withheld|hypothetical|unsupported
+    evidence_status: str | None = (
+        None  # verified|partly_verified|withheld|hypothetical|unsupported
+    )
     justified_by_new_evidence: bool | None = None
     repetition_index: int | None = None
     silence_after_ms: int | None = None
@@ -450,7 +555,9 @@ class Discrepancy(Annotation):
 class Exhibit:
     exhibit_id: str
     description: str
-    kind: str = "document"  # document | log | transaction | communication | witness | video
+    kind: str = (
+        "document"  # document | log | transaction | communication | witness | video
+    )
     authenticated: bool = False
     source: str | None = None
     content_summary: str | None = None
@@ -498,7 +605,9 @@ class FactNode:
     first_appearance_cluster: str | None = None
     first_appearance_ms: int | None = None
     first_appearance_utterance_id: str | None = None
-    first_appearance_form: str | None = None  # leading_question | disclosure | free_narrative | ...
+    first_appearance_form: str | None = (
+        None  # leading_question | disclosure | free_narrative | ...
+    )
     subject_first_statement_ms: int | None = None
     subject_first_statement_utterance_id: str | None = None
     present_in_prior_free_narrative: bool = False
@@ -544,12 +653,57 @@ class EscalationTimeline:
 
 
 @dataclass
+class InteractionSequence:
+    """A multi-turn observable interaction, with no credibility conclusion."""
+
+    sequence_id: str = field(default_factory=lambda: _new_id("seq"))
+    kind: InteractionSequenceKind = InteractionSequenceKind.REPAIR
+    outcome: InteractionSequenceOutcome = InteractionSequenceOutcome.RESPONDED
+    start_ms: int = 0
+    end_ms: int = 0
+    utterance_ids: list[str] = field(default_factory=list)
+    trigger_utterance_id: str | None = None
+    response_utterance_id: str | None = None
+    proposition: str = ""
+    source_utterance_ids: list[str] = field(default_factory=list)
+    added_language: list[str] = field(default_factory=list)
+    observable_basis: str = ""
+    alternative_explanations: list[str] = field(default_factory=list)
+    evidence_tier: EvidenceTier = EvidenceTier.OBSERVATION
+    confidence: float = 1.0
+
+
+@dataclass
+class InteractionCondition:
+    """A condition relevant to interpreting the exchange, not a diagnosis."""
+
+    condition_id: str = field(default_factory=lambda: _new_id("cond"))
+    category: InteractionConditionCategory = (
+        InteractionConditionCategory.COMPREHENSION_LANGUAGE
+    )
+    label: str = ""
+    start_ms: int = 0
+    end_ms: int = 0
+    utterance_ids: list[str] = field(default_factory=list)
+    verbatim_quote: str = ""
+    observable_basis: str = ""
+    can_conclude: str = ""
+    cannot_conclude: str = ""
+    alternative_explanations: list[str] = field(default_factory=list)
+    source: ContextSource = ContextSource.SELF_REPORTED_ON_RECORD
+    evidence_tier: EvidenceTier = EvidenceTier.OBSERVATION
+    confidence: float = 1.0
+
+
+@dataclass
 class PolicyMismatch:
     policy_pack: str
     requirement_id: str
     requirement_text: str
     observed: str
-    message: str = "Potential mismatch with configured policy; legal/process review required."
+    message: str = (
+        "Potential mismatch with configured policy; legal/process review required."
+    )
     evidence_tier: EvidenceTier = EvidenceTier.OBSERVATION
 
 
@@ -624,6 +778,8 @@ class AnalysisResult:
     coercion_observations: list[CoercionObservation] = field(default_factory=list)
     process_events: list[ProcessEvent] = field(default_factory=list)
     escalation: EscalationTimeline = field(default_factory=EscalationTimeline)
+    interaction_sequences: list[InteractionSequence] = field(default_factory=list)
+    interaction_conditions: list[InteractionCondition] = field(default_factory=list)
     claims: list[Claim] = field(default_factory=list)
     exhibits: list[Exhibit] = field(default_factory=list)
     evidence_links: list[EvidenceLink] = field(default_factory=list)

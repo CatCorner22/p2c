@@ -26,6 +26,14 @@ Controlled vocabularies live in `config/taxonomy.yaml` and are mirrored as enums
 | `CLARIFICATION` | Resolves ambiguity without adding facts | Generally beneficial |
 | `SUMMARY_CHECKBACK` | Restates the account for confirmation | Scored on whether correction was invited |
 | `REPEATED_PROPOSITION` | Same proposition re-put to the subject | Counted; checked for intervening new evidence |
+| `DECLARATIVE_QUESTION` | Declarative syntax used as a question | Describes answer constraint; setting-aware |
+| `AGREEMENT_TAG` | Seeks agreement with “right?”, “correct?”, or similar | Tracks response preference |
+| `NEGATIVE_POLARITY` | Contains a negative interrogative form | Tracks processing demand and response mapping |
+| `DOUBLE_NEGATIVE` | Contains two negative elements | Requires careful human interpretation |
+| `WHY_CAUSAL_REQUEST` | Requests a causal explanation | Separates causal demand from other open forms |
+| `FORMULATION_CONFIRMATION` | Invites confirmation of interviewer wording | Starts a formulation sequence |
+| `PRIOR_STATEMENT_CONFIRMATION` | Puts a prior statement to the speaker | Tracks statement provenance |
+| `PRECISION_DEMAND` | Requests exact date, time, number, or amount | Starts a memory-demand sequence |
 
 ## Interviewer acts
 
@@ -46,6 +54,14 @@ once.
 `COGNITIVE_LOAD_DEMAND`, `STRATEGIC_SILENCE`, `TOPIC_SHIFT`,
 `INTERVIEWER_SUMMARY_ADOPTION_REQUEST`.
 
+*Support and repair:* `GROUND_RULES_EXPLAINED`, `AUTONOMY_SUPPORT`,
+`COMPREHENSION_CHECK`, `MEMORY_SUPPORT_PROMPT`, `FORMULATION`, `CORRECTION_INVITED`,
+`QUESTION_REPHRASED`, `QUESTION_REPEATED_UNCHANGED`, `CLOSURE_SUMMARY`.
+
+*Challenge and answer control:* `NEGATIVE_FEEDBACK`, `PRIOR_STATEMENT_DISCLOSURE`,
+`IMPEACHMENT_CHALLENGE`, `EXPLANATION_INVITED`, `ANSWER_RESTRICTION`,
+`LEXICAL_REFRAMING`.
+
 ## Subject responses
 
 `FREE_NARRATIVE`, `DIRECT_ANSWER`, `ELABORATION`, `CLARIFICATION_REQUEST`,
@@ -53,12 +69,38 @@ once.
 `RECORDS_NOT_MEMORY`, `REFUSAL`, `NONRESPONSIVE`, `QUALIFIED_AGREEMENT`, `ACQUIESCENCE`,
 `DENIAL`, `ADMISSION`, `RETRACTION`, `SELF_CORRECTION`, `REPRESENTATION_REQUEST`,
 `BREAK_REQUEST`.
+Additional observable response labels are `MISUNDERSTANDING_STATED`,
+`PRECISION_DECLINED`, and `NO_BASIS_TO_KNOW`.
 
 Two labels carry special discipline:
 
 * `ADMISSION` means the semantic content contains an admission. Nothing more.
 * `RECORDS_NOT_MEMORY` exists so that "I'd have to check the system" is never scored as
   evasion when records, not memory, were the normal retrieval mechanism for that task.
+
+## Conversation setting, phases, and sequences
+
+Setting is declared as `UNKNOWN`, `INVESTIGATIVE_INTERVIEW`, `WORKPLACE_INTERVIEW`,
+`DEPOSITION`, `DIRECT_EXAMINATION`, `CROSS_EXAMINATION`, or `ORDINARY_CONVERSATION`.
+It is never inferred from leading-question frequency.
+
+New analyses emit event-driven phases: `ORIENTATION`, `ENGAGEMENT`, `FREE_ACCOUNT`,
+`CLARIFICATION`, `EVIDENCE_PRESENTATION`, `CHALLENGE`, `ADMISSION_SEEKING`,
+`PROCEDURAL_PAUSE`, and `CLOSURE`. Legacy phase values remain loadable for saved runs.
+
+`InteractionSequenceKind` is `REPAIR`, `FORMULATION`, `CHALLENGE`, `ANSWER_CHANGE`, or
+`MEMORY_DEMAND`. A sequence outcome describes only the next-turn structure; for example,
+`ACCEPTED` means a formulation received a minimal acceptance, not that the formulation is
+true or complete.
+
+## Interaction conditions
+
+Conditions are grouped as `COMPREHENSION_LANGUAGE`, `MEMORY`, `SOCIAL_PRESSURE`,
+`PHYSICAL_CONTEXT`, `SELF_REPORTED_CONTEXT`, `AUTONOMY_SUPPORT`, or `RESPONSE_SHIFT`.
+Sources are declared metadata,
+explicit self-report on the record, or a directly observed on-record event. Each record
+must state its observable basis, what can be concluded, what cannot be concluded, and
+alternative explanations. No condition is a psychological profile or vulnerability score.
 
 ## Coercion observations
 
