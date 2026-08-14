@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from collections import Counter
 import re
-from typing import Iterable
+from collections import Counter
+from collections.abc import Iterable
 
 from p2c.config import EngineConfig
 from p2c.models import (
@@ -227,7 +227,7 @@ def reconcile(session: Session, cfg: EngineConfig) -> tuple[GateResult, list[Dis
                 verbatim_quote=" ".join(run), matched_text=" ".join(run), rule_id="G1-INSERTION-RUN",
                 detector="rule:insertion-screen", confidence=1.0, evidence_tier=EvidenceTier.MEASUREMENT,
                 kind=DiscrepancyKind.INSERTION_HALLUCINATION_CANDIDATE, plaud_span=" ".join(run), reference_span="",
-                layer_compared=layer,
+                layer_compared=layer, is_critical=True,
             ))
 
     combined_plaud = " ".join(utterance.plaud_text for utterance in session.utterances)
@@ -259,7 +259,11 @@ def reconcile(session: Session, cfg: EngineConfig) -> tuple[GateResult, list[Dis
                 if total_counts["N"] else None)
     cer_rate = ((total_char_counts["S"] + total_char_counts["D"] + total_char_counts["I"]) / total_char_counts["N"]
                 if total_char_counts["N"] else None)
-    omitted_ms = sum((utterance.duration_ms for utterance in session.utterances if utterance.utterance_id in omission_ids))
+    omitted_ms = sum(
+        utterance.duration_ms
+        for utterance in session.utterances
+        if utterance.utterance_id in omission_ids
+    )
     negations = sum(1 for item in discrepancies if item.kind is DiscrepancyKind.NEGATION)
     critical = sum(1 for item in discrepancies if item.is_critical)
     metrics = [

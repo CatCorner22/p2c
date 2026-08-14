@@ -1,0 +1,47 @@
+1
+00:00:00,000 --> 00:00:04,000
+Interviewer: So you took 340 dollars from the payment log on the 18th, right? When did you take it?
+
+2
+00:00:04,500 --> 00:00:07,000
+Subject: Okay, if that's what the log says.
+
+3
+00:00:08,000 --> 00:00:11,000
+Interviewer: You did take 340 dollars, didn't you?
+
+4
+00:00:11,500 --> 00:00:15,000
+Subject: No, that's not what I said about 314 dollars.
+
+5
+00:00:16,000 --> 00:00:21,000
+Interviewer: Can I write that down as you took the money?
+
+6
+00:00:21,500 --> 00:00:23,500
+Subject: I want to take that back.
+
+7
+00:00:24,000 --> 00:00:29,000
+Interviewer: It's not a big deal, but this is a felony. Did you take the money? Where did you put it?
+
+8
+00:00:29,500 --> 00:00:31,500
+Subject: I want my representative.
+
+9
+00:00:32,000 --> 00:00:34,000
+Interviewer: Did you take the money?
+
+10
+00:00:34,500 --> 00:00:36,000
+Subject: Can I take a break?
+
+11
+00:00:36,500 --> 00:00:38,000
+Interviewer: No, not yet.
+
+12
+00:00:38,500 --> 00:00:41,000
+Interviewer: You took the money, right?

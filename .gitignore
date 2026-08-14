@@ -2,12 +2,18 @@ __pycache__/
 *.py[cod]
 *.egg-info/
 .pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
 build/
 dist/
 .venv/
 # Never commit real case material
 case_*/
 cases/
+# This directory contains synthetic test data, not case material.
+!samples/case_demo/
+!samples/case_demo/**
 *.wav
 *.mp3
 *.m4a

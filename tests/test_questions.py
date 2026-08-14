@@ -1,13 +1,13 @@
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from pathlib import Path
-import re
 
 import pytest
 import yaml
 
-from p2c.models import Session, Speaker, SpeakerRole, Utterance, QuestionType
+from p2c.models import QuestionType, Session, Speaker, SpeakerRole, Utterance
 
 try:
     from p2c.config import EngineConfig, load_config
@@ -25,7 +25,7 @@ except ImportError:  # Standalone fallback while parallel config work is unavail
         def rules(self, section: str, label: str) -> list[dict]:
             return self.taxonomy.get(section, {}).get(label, [])
         def compiled(self, section: str) -> dict:
-            return {key: [(r["id"], re.compile(r["pattern"], re.I)) for r in value if "pattern" in r]
+            return {key: [(r["id"], re.compile(r["pattern"], re.IGNORECASE)) for r in value if "pattern" in r]
                     for key, value in self.taxonomy.get(section, {}).items()}
     load_config = None
 
@@ -50,6 +50,7 @@ def _session(*texts: str) -> Session:
 
 @pytest.mark.parametrize(("text", "label"), [
     ("Tell me everything about Tuesday?", QuestionType.OPEN_INVITATION),
+    ("Tell me everything about Tuesday.", QuestionType.OPEN_INVITATION),
     ("Walk me through what happened?", QuestionType.OPEN_INVITATION),
     ("Tell me more about that?", QuestionType.OPEN_PROBE),
     ("Explain that more?", QuestionType.OPEN_PROBE),
@@ -104,3 +105,37 @@ def test_multilabel_metadata_and_repeated_proposition() -> None:
     assert questions[1].proposition_introduced
     assert QuestionType.REPEATED_PROPOSITION in questions[2].question_types
     assert questions[3].correction_explicitly_invited
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Who was there?",
+        "What happened?",
+        "Where did you go?",
+        "When did you arrive?",
+        "Why did you wait?",
+        "How did that happen?",
+        "Which record did you review?",
+    ],
+)
+def test_wh_questions_are_not_yes_no_questions(text: str) -> None:
+    question = classify(_session(text), _cfg())[0]
+
+    assert QuestionType.YES_NO not in question.question_types
+
+
+def test_question_stacking_handles_missing_whitespace() -> None:
+    question = classify(_session("Did you go?And why?"), _cfg())[0]
+
+    assert QuestionType.MULTIPLE_QUESTION in question.question_types
+    assert question.embedded_question_count == 2
+
+
+def test_different_wh_information_slots_are_not_repeated_propositions() -> None:
+    questions = classify(
+        _session("Who took the cash?", "Where did you take the cash?"),
+        _cfg(),
+    )
+
+    assert QuestionType.REPEATED_PROPOSITION not in questions[1].question_types

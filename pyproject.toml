@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -8,7 +8,7 @@ version = "0.1.0"
 description = "P2C Review Engine — source-grounded review of Plaud audio recordings and AI transcripts for transcript integrity, interview conduct, and claim-evidence collision"
 readme = "README.md"
 requires-python = ">=3.11"
-license = { text = "Proprietary" }
+license = "LicenseRef-Proprietary"
 authors = [{ name = "CatCorner22" }]
 keywords = ["plaud", "transcript", "investigative interview", "forensic", "audit", "review"]
 dependencies = ["pyyaml>=6.0"]

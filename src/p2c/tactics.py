@@ -218,6 +218,9 @@ def analyze(
     """
     utterances = sorted(session.utterances, key=lambda item: (item.start_ms, item.end_ms))
     by_id = {utterance.utterance_id: utterance for utterance in utterances}
+    utterance_positions = {
+        utterance.utterance_id: index for index, utterance in enumerate(utterances)
+    }
     question_by_id = {question.utterance_id: question for question in questions}
     response_by_id = {response.utterance_id: response for response in responses}
     acts: list[InterviewerAct] = []
@@ -298,14 +301,17 @@ def analyze(
             continue
         trouble_question = question_by_id.get(response.responds_to_utterance_id or "")
         trouble_turn = by_id.get(trouble_question.utterance_id) if trouble_question else None
-        followup = next(
-            (
-                turn
-                for turn in utterances
-                if _is_interviewer(session, turn) and turn.start_ms >= response.end_ms
-            ),
-            None,
+        response_index = utterance_positions.get(response.utterance_id)
+        followup = (
+            utterances[response_index + 1]
+            if response_index is not None and response_index + 1 < len(utterances)
+            else None
         )
+        if followup is not None and (
+            not _is_interviewer(session, followup)
+            or followup.start_ms < response.end_ms
+        ):
+            followup = None
         if trouble_turn is None or followup is None:
             continue
         similarity = token_set_similarity(

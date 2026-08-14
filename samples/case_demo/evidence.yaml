@@ -1,0 +1,9 @@
+﻿exhibits:
+  - id: EX-18
+    description: Authenticated payment log for the 18th
+    kind: log
+    authenticated: true
+    source: Finance export
+    content_summary: The payment log for the 18th records a 314 dollar variance.
+    keywords: [payment, log, 18th, variance, "314"]
+claims: []

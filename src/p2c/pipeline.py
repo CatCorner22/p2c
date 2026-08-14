@@ -25,6 +25,7 @@ from p2c.models import (
     ContextSource,
     ConversationSetting,
     DocumentedContextFactor,
+    GateCheck,
     GateResult,
     IdentityBasis,
     Session,
@@ -43,6 +44,59 @@ CASE_MANIFEST_VERSION = 2
 
 class ManifestIntegrityError(RuntimeError):
     """Raised when a case manifest or preserved artifact fails integrity checks."""
+
+
+def _attach_comparison_layer(
+    utterances: list[Any],
+    comparison: list[Any],
+    *,
+    attribute: str,
+    layer_name: str,
+) -> None:
+    """Attach only unambiguous one-to-one timestamp-aligned comparison segments.
+
+    Ordinal ``zip`` silently shifts every later comparison after a split, merge, or
+    omitted segment.  That failure mode is unacceptable for critical-token review, so
+    ambiguous segmentation is rejected instead of guessed.
+    """
+    if not comparison:
+        raise ManifestIntegrityError(f"{layer_name} contains no usable transcript segments")
+
+    def overlaps(left: Any, right: Any) -> bool:
+        if left.start_ms == left.end_ms == right.start_ms == right.end_ms:
+            return True
+        return min(left.end_ms, right.end_ms) > max(left.start_ms, right.start_ms)
+
+    candidates_by_source = {
+        source.utterance_id: [candidate for candidate in comparison if overlaps(source, candidate)]
+        for source in utterances
+    }
+    candidates_by_comparison = {
+        candidate.utterance_id: [source for source in utterances if overlaps(source, candidate)]
+        for candidate in comparison
+    }
+    if (
+        len(utterances) != len(comparison)
+        or any(len(candidates) != 1 for candidates in candidates_by_source.values())
+        or any(len(candidates) != 1 for candidates in candidates_by_comparison.values())
+    ):
+        raise ManifestIntegrityError(
+            f"{layer_name} segmentation does not align one-to-one by timestamp with the "
+            "preserved transcript; resegment or human-align it before critical-token comparison"
+        )
+
+    for source in utterances:
+        candidate = candidates_by_source[source.utterance_id][0]
+        value = (
+            candidate.independent_asr_text or candidate.plaud_text
+            if attribute == "independent_asr_text"
+            else candidate.plaud_text
+        )
+        if not value:
+            raise ManifestIntegrityError(
+                f"{layer_name} segment {candidate.utterance_id!r} contains no comparison text"
+            )
+        setattr(source, attribute, value)
 
 
 def _sha256(path: Path) -> str:
@@ -136,10 +190,92 @@ def _verified_sources(root: Path, manifest: dict[str, Any]) -> dict[str, Path]:
     return verified
 
 
+def _verify_artifact_indexes(root: Path) -> None:
+    """Verify every content-addressed artifact declared by a layer index."""
+    layers = _inside_case(root, root / "layers")
+    if not layers.exists():
+        return
+    if not layers.is_dir():
+        raise ManifestIntegrityError(f"Case layers path is not a directory: {layers}")
+
+    expected_fields = {
+        "kind",
+        "path",
+        "sha256",
+        "byte_size",
+        "recorded_at_utc",
+    }
+    indexed_paths: set[Path] = set()
+    for candidate in sorted(layers.rglob("artifacts.jsonl")):
+        index = _inside_case(root, candidate)
+        if not index.is_file():
+            raise ManifestIntegrityError(f"Artifact index is not a file: {index}")
+        try:
+            lines = index.read_text(encoding="utf-8").splitlines()
+        except OSError as exc:
+            raise ManifestIntegrityError(
+                f"Unable to read artifact index {index}: {exc}"
+            ) from exc
+        for line_number, line in enumerate(lines, 1):
+            if not line.strip():
+                continue
+            try:
+                record = json.loads(line)
+            except json.JSONDecodeError as exc:
+                raise ManifestIntegrityError(
+                    f"Invalid JSON in artifact index {index} line {line_number}"
+                ) from exc
+            if not isinstance(record, dict) or set(record) != expected_fields:
+                raise ManifestIntegrityError(
+                    f"Invalid artifact record in {index} line {line_number}"
+                )
+            relative = record.get("path")
+            expected_hash = record.get("sha256")
+            expected_size = record.get("byte_size")
+            if (
+                not isinstance(record.get("kind"), str)
+                or not record["kind"].strip()
+                or not isinstance(relative, str)
+                or not relative.strip()
+                or not isinstance(expected_hash, str)
+                or len(expected_hash) != 64
+                or any(character not in "0123456789abcdefABCDEF" for character in expected_hash)
+                or isinstance(expected_size, bool)
+                or not isinstance(expected_size, int)
+                or expected_size < 0
+                or not isinstance(record.get("recorded_at_utc"), str)
+                or not record["recorded_at_utc"].strip()
+            ):
+                raise ManifestIntegrityError(
+                    f"Artifact record has invalid fields in {index} line {line_number}"
+                )
+            artifact = _inside_case(root, root / relative)
+            if artifact.parent != index.parent:
+                raise ManifestIntegrityError(
+                    f"Artifact index entry resolves outside its layer: {artifact}"
+                )
+            if artifact in indexed_paths:
+                raise ManifestIntegrityError(
+                    f"Artifact is indexed more than once: {artifact}"
+                )
+            indexed_paths.add(artifact)
+            if not artifact.is_file():
+                raise ManifestIntegrityError(f"Preserved artifact is missing: {artifact}")
+            if (
+                artifact.stat().st_size != expected_size
+                or _sha256(artifact) != expected_hash.casefold()
+            ):
+                raise ManifestIntegrityError(
+                    f"Preserved artifact failed integrity verification: {artifact}"
+                )
+
+
 def verify_case(case: str | Path) -> dict[str, Path]:
-    """Recompute and compare every preserved source hash in a case manifest."""
+    """Recompute hashes for manifest sources and every indexed layer artifact."""
     root = _case_root(case)
-    return _verified_sources(root, _read_manifest(root))
+    verified = _verified_sources(root, _read_manifest(root))
+    _verify_artifact_indexes(root)
+    return verified
 
 
 def _append_audit(root: Path, action: str, detail: str) -> None:
@@ -187,7 +323,12 @@ def preserve_case_artifact(
     if not original.is_file():
         raise FileNotFoundError(f"Case input not found: {original}")
     digest = _sha256(original)
-    target = root / "layers" / layer / f"{original.stem}_{digest[:12]}{original.suffix}"
+    layers = _inside_case(root, root / "layers")
+    target = _inside_case(
+        layers,
+        layers / layer / f"{original.stem}_{digest[:12]}{original.suffix}",
+    )
+    _verify_artifact_indexes(root)
     _copy_once(original, target)
     record = {
         "kind": kind,
@@ -242,10 +383,12 @@ def analyze_session(
     logged("G0", g0.status.value)
     if asr_backend != "none" and session.audio.path:
         independent = get_backend(asr_backend).transcribe(session.audio.path)
-        for current, candidate in zip(session.utterances, independent):
-            current.independent_asr_text = (
-                candidate.independent_asr_text or candidate.plaud_text
-            )
+        _attach_comparison_layer(
+            session.utterances,
+            independent,
+            attribute="independent_asr_text",
+            layer_name="Independent ASR transcript",
+        )
     g1, discrepancies, g1metrics = align.reconcile(session, cfg)
     result.gates.append(g1)
     result.discrepancies = discrepancies
@@ -261,14 +404,49 @@ def analyze_session(
             utterance.meta["not_assessable"] = (
                 "G1 unresolved critical discrepancy; audio verification required"
             )
+    if blocked_ids:
+        session.notes.append(
+            f"Suppressed substantive Track B/Track C analysis because {len(blocked_ids)} "
+            "utterance span(s) have unresolved critical G1 discrepancies. Removing only "
+            "those spans would create false adjacency across unknown content."
+        )
+        detail = (
+            "Not assessable while unresolved critical transcript spans remain; audio "
+            "verification is required before sequence, timing, absence, policy, or "
+            "evidence conclusions are derived."
+        )
+        for gate_id in (
+            "interaction_structure",
+            "tactic_coding",
+            "claims_provenance",
+            "evidence_collision",
+        ):
+            gate = GateResult(gate_id=gate_id)
+            gate.add(GateCheck("g1_hard_barrier", False, detail, True))
+            result.gates.append(gate)
+            logged(gate_id, gate.status.value)
+        result.method_audit = {
+            "checklist": [],
+            "summary": detail,
+        }
+        result.findings = route(result, cfg)
+        g6 = GateResult(gate_id="method_audit_report")
+        g6.add(GateCheck("substantive_output_integrity", False, detail, True))
+        result.gates.append(g6)
+        logged("G6", g6.status.value)
+        validate_payload(result)
+        return result
+    analysis_session = session
     g2, g2metrics, interaction_payload = interaction.analyze(session, cfg)
     result.gates.append(g2)
     result.metrics.extend(g2metrics)
     logged("G2", g2.status.value)
-    result.questions = classify_questions(session, cfg)
-    result.subject_responses = classify_responses(session, cfg, result.questions)
+    result.questions = classify_questions(analysis_session, cfg)
+    result.subject_responses = classify_responses(
+        analysis_session, cfg, result.questions
+    )
     g3, acts, coercion, process, escalation = tactics.analyze(
-        session,
+        analysis_session,
         cfg,
         result.questions,
         result.subject_responses,
@@ -280,7 +458,7 @@ def analyze_session(
     result.process_events = process
     result.escalation = escalation
     result.interaction_sequences, result.interaction_conditions = conversation.analyze(
-        session,
+        analysis_session,
         cfg,
         result.questions,
         result.subject_responses,
@@ -288,9 +466,9 @@ def analyze_session(
         result.coercion_observations,
     )
     logged("G3", g3.status.value)
-    result.claims = extract(session, cfg, result.subject_responses)
+    result.claims = extract(analysis_session, cfg, result.subject_responses)
     g4, result.facts = build(
-        session,
+        analysis_session,
         cfg,
         result.claims,
         result.questions,
@@ -335,6 +513,19 @@ def analyze_session(
     )
     result.findings = route(result, cfg)
     g6 = GateResult(gate_id="method_audit_report")
+    g6.add(
+        GateCheck(
+            "substantive_output_integrity",
+            not blocked_ids,
+            (
+                "No unresolved G1-blocked spans feed substantive output."
+                if not blocked_ids
+                else f"{len(blocked_ids)} unresolved G1-blocked span(s) were excluded; "
+                "audio verification is required before complete substantive reporting."
+            ),
+            True,
+        )
+    )
     result.gates.append(g6)
     logged("G6", g6.status.value)
     validate_payload(result)
@@ -477,11 +668,18 @@ def _apply_conversation_metadata(session: Session, manifest: dict[str, Any]) -> 
     raw = manifest.get("conversation", {})
     if raw is None:
         return
+    allowed_conversation_fields = {
+        "setting",
+        "jurisdiction",
+        "interview_type",
+        "custody_context",
+        "documented_context",
+    }
     if not isinstance(raw, dict) or not set(raw).issubset(
-        {"setting", "documented_context"}
+        allowed_conversation_fields
     ):
         raise ManifestIntegrityError(
-            "Manifest conversation must contain only setting and documented_context"
+            "Manifest conversation contains unknown fields"
         )
     try:
         session.conversation_setting = ConversationSetting(
@@ -489,6 +687,13 @@ def _apply_conversation_metadata(session: Session, manifest: dict[str, Any]) -> 
         )
     except ValueError as exc:
         raise ManifestIntegrityError(f"Invalid conversation setting: {exc}") from exc
+    for field_name in ("jurisdiction", "interview_type", "custody_context"):
+        value = raw.get(field_name)
+        if value is not None and not isinstance(value, str):
+            raise ManifestIntegrityError(
+                f"Manifest conversation {field_name} must be a string or null"
+            )
+        setattr(session, field_name, value.strip() or None if value is not None else None)
     factors = raw.get("documented_context", [])
     if not isinstance(factors, list) or not all(
         isinstance(item, dict) for item in factors
@@ -506,7 +711,9 @@ def _apply_conversation_metadata(session: Session, manifest: dict[str, Any]) -> 
         "verbatim_quote",
         "notes",
     }
-    utterance_ids = {utterance.utterance_id for utterance in session.utterances}
+    utterance_by_id = {
+        utterance.utterance_id: utterance for utterance in session.utterances
+    }
     for record in factors:
         if not set(record).issubset(allowed):
             raise ManifestIntegrityError("Documented context factor has unknown fields")
@@ -525,7 +732,7 @@ def _apply_conversation_metadata(session: Session, manifest: dict[str, Any]) -> 
                 "observed_on_record is engine-generated and cannot be declared in metadata"
             )
         utterance_id = record.get("utterance_id")
-        if utterance_id is not None and utterance_id not in utterance_ids:
+        if utterance_id is not None and utterance_id not in utterance_by_id:
             raise ManifestIntegrityError(
                 f"Documented context references unknown utterance: {utterance_id!r}"
             )
@@ -540,6 +747,35 @@ def _apply_conversation_metadata(session: Session, manifest: dict[str, Any]) -> 
             raise ManifestIntegrityError(
                 "Documented context start_ms must be a non-negative integer"
             )
+        verbatim_quote = record.get("verbatim_quote", "")
+        if "verbatim_quote" in record and not isinstance(verbatim_quote, str):
+            raise ManifestIntegrityError(
+                "Documented context verbatim_quote must be a string"
+            )
+        if source is ContextSource.SELF_REPORTED_ON_RECORD:
+            linked_utterance = utterance_by_id[str(utterance_id)]
+            if start_ms is not None and start_ms != linked_utterance.start_ms:
+                raise ManifestIntegrityError(
+                    "self_reported_on_record start_ms must match its linked utterance"
+                )
+            start_ms = linked_utterance.start_ms
+            if verbatim_quote:
+                if verbatim_quote not in linked_utterance.text:
+                    raise ManifestIntegrityError(
+                        "self_reported_on_record verbatim_quote must be contained in "
+                        "its linked utterance"
+                    )
+            else:
+                verbatim_quote = linked_utterance.text
+            if not conversation.is_direct_self_report(
+                linked_utterance.text, verbatim_quote
+            ) or not conversation.is_direct_self_report(
+                linked_utterance.text, linked_utterance.text
+            ):
+                raise ManifestIntegrityError(
+                    "self_reported_on_record context cannot be grounded solely in "
+                    "quoted or attributed third-party speech"
+                )
         notes = record.get("notes", [])
         if not isinstance(notes, list):
             raise ManifestIntegrityError("Documented context notes must be an array")
@@ -549,7 +785,7 @@ def _apply_conversation_metadata(session: Session, manifest: dict[str, Any]) -> 
             "description": record["description"],
             "utterance_id": str(utterance_id) if utterance_id is not None else None,
             "start_ms": start_ms,
-            "verbatim_quote": str(record.get("verbatim_quote", "")),
+            "verbatim_quote": str(verbatim_quote),
             "notes": [str(note) for note in notes],
         }
         if "factor_id" in record:
@@ -570,8 +806,10 @@ def load_case(
     manifest: dict[str, Any] = {}
     if manifest_path.exists():
         manifest = _read_manifest(root)
+        verified = _verified_sources(root, manifest)
+        _verify_artifact_indexes(root)
         sources = {
-            name: str(path) for name, path in _verified_sources(root, manifest).items()
+            name: str(path) for name, path in verified.items()
         }
     else:
         transcript = next(iter(sorted(root.glob("plaud_transcript.*"))), None)
@@ -592,8 +830,12 @@ def load_case(
     reference_path = Path(reference).expanduser().resolve() if reference else None
     if reference_path:
         reference_utterances, _, _ = load_transcript(reference_path)
-        for left, right in zip(utterances, reference_utterances):
-            left.reference_text = right.plaud_text
+        _attach_comparison_layer(
+            utterances,
+            reference_utterances,
+            attribute="reference_text",
+            layer_name="Reference transcript",
+        )
     mapping = dict(role_map or {})
     semantic_defaults = {
         "interviewer": SpeakerRole.INTERVIEWER,

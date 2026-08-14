@@ -8,10 +8,16 @@ including ``peace-free-recall``, ``question-quality-taxonomy``,
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable
 
 from p2c.config import EngineConfig
-from p2c.models import EvidenceTier, QuestionAnalysis, QuestionType, Session, SpeakerRole, Utterance
+from p2c.models import (
+    EvidenceTier,
+    QuestionAnalysis,
+    QuestionType,
+    Session,
+    SpeakerRole,
+    Utterance,
+)
 from p2c.util import normalize_text, sentences, token_set_similarity
 
 _INTERVIEWER_ROLES = {SpeakerRole.INTERVIEWER, SpeakerRole.SECOND_INTERVIEWER}
@@ -19,6 +25,12 @@ _QUESTION_START = re.compile(
     r"^\s*(?:who|what|where|when|why|how|which|did|do|does|is|are|was|were|"
     r"have|has|had|can|could|will|would|should|am|isn't|aren't|wasn't|weren't|"
     r"don't|doesn't|didn't|haven't|hasn't|hadn't)\b",
+    re.IGNORECASE,
+)
+_YES_NO_START = re.compile(
+    r"^\s*(?:did|do|does|is|are|was|were|have|has|had|can|could|will|would|"
+    r"should|am|isn't|aren't|wasn't|weren't|don't|doesn't|didn't|haven't|"
+    r"hasn't|hadn't|can't|couldn't|won't|wouldn't|shouldn't)\b",
     re.IGNORECASE,
 )
 _STOPWORDS = {
@@ -57,7 +69,11 @@ def _rule_hits(
 
 def _question_sentences(text: str) -> list[str]:
     """Find independently answerable question-like sentence spans."""
-    spans = [span.strip() for span in sentences(text) if span.strip()]
+    # Plaud punctuation occasionally omits whitespace between independently
+    # answerable questions (``Did you go?And why?``).  Insert only the missing
+    # structural boundary; repeated punctuation such as ``Really??`` stays intact.
+    separated = re.sub(r"(?<=\?)(?!\?)(?=\S)", " ", text)
+    spans = [span.strip() for span in sentences(separated) if span.strip()]
     if not spans:
         spans = [text.strip()] if text.strip() else []
     return [span for span in spans if "?" in span or _QUESTION_START.search(span)]
@@ -77,6 +93,12 @@ def _normalized_proposition(text: str) -> str:
     """Normalize a proposition without making a semantic or truth inference."""
     tokens = re.findall(r"[a-z0-9']+", normalize_text(_proposition(text)))
     return " ".join(_LEMMA_LITE.get(token, token) for token in tokens if token not in _STOPWORDS)
+
+
+def _information_slot(text: str) -> str | None:
+    """Retain which requested-information slot a WH question asks for."""
+    match = re.match(r"\s*(who|what|where|when|why|how|which)\b", text, re.IGNORECASE)
+    return match.group(1).casefold() if match else None
 
 
 def _independent_question_count(text: str) -> int:
@@ -99,7 +121,7 @@ def classify(session: Session, cfg: EngineConfig) -> list[QuestionAnalysis]:
     also retains ``YES_NO`` when its independent yes/no rule matches.
     """
     findings: list[QuestionAnalysis] = []
-    prior_propositions: list[str] = []
+    prior_propositions: list[tuple[str, str | None]] = []
     for utterance in sorted(session.utterances, key=lambda item: (item.start_ms, item.end_ms)):
         if not _is_interviewer(session, utterance):
             continue
@@ -123,7 +145,7 @@ def classify(session: Session, cfg: EngineConfig) -> list[QuestionAnalysis]:
                 matched.extend(span for _, span in hits)
         if (
             QuestionType.YES_NO not in labels
-            and any(_QUESTION_START.search(span) and span.rstrip().endswith("?") for span in candidate_spans)
+            and any(_YES_NO_START.search(span) and span.rstrip().endswith("?") for span in candidate_spans)
         ):
             labels.append(QuestionType.YES_NO)
             rule_ids.append("Q-YN-STRUCT-1")
@@ -136,21 +158,24 @@ def classify(session: Session, cfg: EngineConfig) -> list[QuestionAnalysis]:
             rule_ids.extend(str(rule.get("id", "Q-MQ-1")) for rule in rules[:1])
             matched.append(text)
 
-        # A question mark is sufficient even when a taxonomy pattern has no hit.
-        if not q_spans and "?" not in text:
+        # A question mark is sufficient even when a taxonomy pattern has no hit;
+        # taxonomy-matched invitations also remain questions without punctuation.
+        if not q_spans and "?" not in text and not labels:
             continue
 
         proposition = _proposition(text)
         normalized = _normalized_proposition(text)
+        information_slot = _information_slot(text)
         if normalized and any(
-            token_set_similarity(normalized, previous) >= cfg.settings["repetition_similarity_threshold"]
-            for previous in prior_propositions
+            information_slot == previous_slot
+            and token_set_similarity(normalized, previous) >= cfg.settings["repetition_similarity_threshold"]
+            for previous, previous_slot in prior_propositions
         ):
             labels.append(QuestionType.REPEATED_PROPOSITION)
             rule_ids.append("Q-RP-1")
             matched.append(proposition)
         if normalized:
-            prior_propositions.append(normalized)
+            prior_propositions.append((normalized, information_slot))
 
         # Preserve one annotation per utterance, even for an unmatched plain question.
         correction_invited = False

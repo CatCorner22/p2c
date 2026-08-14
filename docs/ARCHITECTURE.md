@@ -11,8 +11,8 @@ flowchart TD
     B -->|blocked| X[Evidence-integrity review]
 
     D --> E[G1 verbatim reconciliation:\nalignment, WER, critical-token diff,\nomission and hallucination screen, polish detection]
-    E -->|blocked spans| Y[NOT_ASSESSABLE]
-    E --> F[G2 interaction structure:\nturns, interruptions, talk share, silences, fatigue]
+    E -->|any unresolved critical span| Y[NOT_ASSESSABLE:\nTrack B/C suppressed pending verification]
+    E -->|pass| F[G2 interaction structure:\nturns, interruptions, talk share, silences, fatigue]
     F --> G[G3 tactic coding:\nquestion types, interviewer acts,\nsubject responses, coercion observations,\nprocess events, escalation timeline]
     G --> H[G4 claims and provenance:\nclaim decomposition, fact-source graph,\ncontamination detection]
     H --> I[G5 evidence collision:\ncorroborated / contradicted /\nunexamined / unverifiable-as-framed]

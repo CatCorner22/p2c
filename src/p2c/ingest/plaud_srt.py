@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from pathlib import Path
 import re
+from pathlib import Path
 from typing import Any
 
 from p2c.models import Speaker, Utterance
@@ -17,6 +17,8 @@ def _timestamp_ms(value: str) -> int:
     if not match:
         raise ValueError(f"Invalid SRT timestamp: {value!r}")
     hours, minutes, seconds, millis = (int(part) for part in match.groups())
+    if minutes >= 60 or seconds >= 60:
+        raise ValueError(f"Invalid SRT timestamp: {value!r}")
     return ((hours * 60 + minutes) * 60 + seconds) * 1000 + millis
 
 
@@ -54,12 +56,15 @@ def parse(path: str | Path) -> tuple[list[Utterance], list[Speaker], dict[str, A
         except ValueError:
             warnings.append(f"Skipped SRT block {ordinal} with invalid timing.")
             continue
+        if end_ms < start_ms:
+            warnings.append(f"Skipped SRT block {ordinal} with reversed timing.")
+            continue
         text = "\n".join(lines[time_index + 1:]).strip()
         cluster, body, has_label = _speaker_text(text)
         labels_present |= has_label
         speakers.setdefault(cluster, Speaker(speaker_cluster=cluster, display_label=cluster if has_label else None))
         utterances.append(Utterance(
-            utterance_id=f"srt_{len(utterances) + 1:05d}", start_ms=start_ms, end_ms=max(start_ms, end_ms),
+            utterance_id=f"srt_{len(utterances) + 1:05d}", start_ms=start_ms, end_ms=end_ms,
             speaker_cluster=cluster, plaud_text=body, source_line_ref=f"block:{ordinal}",
         ))
     provenance: dict[str, Any] = {

@@ -8,8 +8,6 @@ it does not infer truthfulness, diagnosis, intent, or hidden emotion.
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable
-from typing import Protocol, TypeVar
 
 from p2c.config import EngineConfig
 from p2c.models import (
@@ -58,27 +56,191 @@ _FORMULATION_QUESTIONS = {
 _BARE_ACCEPTANCE = re.compile(
     r"^\s*(yes|yeah|correct|right|that'?s right)\s*[.!]?\s*$", re.IGNORECASE
 )
-
-
-class _Timed(Protocol):
-    start_ms: int
-    end_ms: int
-
-
-_TimedT = TypeVar("_TimedT", bound=_Timed)
-
-
-def _next_after(items: Iterable[_TimedT], end_ms: int) -> _TimedT | None:
-    candidates = [item for item in items if item.start_ms >= end_ms]
-    return min(
-        candidates,
-        key=lambda item: (item.start_ms, item.end_ms),
-        default=None,
-    )
+_QUOTED_SPEECH = re.compile(
+    r'"[^"\n]*"|“[^”\n]*”|‘[^’\n]*’|(?<!\w)\'(?:[^\'\n]|(?<=\w)\'(?=\w))+\'(?!\w)'
+)
+_THIRD_PARTY_ATTRIBUTION = re.compile(
+    r"\b(?:"
+    r"he|she|they|someone|somebody|the witness|the caller|the writer|"
+    r"(?:the|a|an|my|your|his|her|their)\s+"
+    r"(?:note|message|text|email|letter|report|record|statement|doctor|therapist|"
+    r"lawyer|attorney|manager|supervisor|coworker|colleague|friend|parent|mother|"
+    r"father|officer|detective)"
+    r")\s+(?:say|said|says|state|stated|states|report|reported|reports|write|"
+    r"wrote|writes|read|reads|ask|asked|asks|claim|claimed|claims|tell|tells|"
+    r"told|inform|informs|informed|advise|advises|advised)\b",
+    re.IGNORECASE,
+)
+_NAMED_THIRD_PARTY_ATTRIBUTION = re.compile(
+    r"\b(?!(?:I|We)\b)[A-Z][A-Za-z'’-]*(?:\s+[A-Z][A-Za-z'’-]*)?\s+"
+    r"(?:said|says|stated|states|reported|reports|wrote|writes|asked|asks|"
+    r"claimed|claims|told(?:\s+me)?|informed(?:\s+me)?|advised(?:\s+me)?)\b",
+    re.IGNORECASE,
+)
+_ECHO_ATTRIBUTION = re.compile(
+    r"\b(?:you|he|she|they|someone|somebody)\s+"
+    r"(?:(?:keep|keeps|kept|are|is|was|were|have|has|had)\s+)*"
+    r"(?:say|said|says|saying|tell|tells|told|telling|claim|claims|claimed|"
+    r"claiming|insist|insists|insisted|insisting)\b",
+    re.IGNORECASE,
+)
+_SOURCE_FRAMING = re.compile(r"\baccording\s+to\s+(?!(?:me|myself)\b)", re.IGNORECASE)
+_INDIRECT_SELF_ATTRIBUTION = re.compile(
+    r"\b(?:i|we)\s+(?:(?:was|were|am|are|have\s+been|had\s+been)\s+)?"
+    r"(?:told|informed|advised)\b",
+    re.IGNORECASE,
+)
+_DENIAL_OR_NONASSERTIVE_FRAMING = re.compile(
+    r"\b(?:"
+    r"i\s+(?:deny|denied|dispute|disputed|reject|rejected)|"
+    r"i\s+(?:(?:did|do)\s+not|didn't|don't|never)\s+"
+    r"(?:say|state|claim|report)|"
+    r"(?:it\s+)?(?:is\s+not|isn't|was\s+not|wasn't)\s+true(?:\s+that)?|"
+    r"(?:do\s+not|don't)\s+(?:say|state|claim)|"
+    r"(?:false|untrue)\s+that|allegedly|supposedly|perhaps|maybe|possibly"
+    r")\b",
+    re.IGNORECASE,
+)
+_CONDITIONAL_FRAMING = re.compile(
+    r"\b(?:if|unless|whether|whenever|when|assuming|supposing|provided\s+that|"
+    r"in\s+case)\b",
+    re.IGNORECASE,
+)
+_TIRED_OF_CONTINUATION = re.compile(r"^\s+of\b", re.IGNORECASE)
+_FIRST_PERSON_REFERENCE = re.compile(r"\b(?:i|me|my|mine|myself)\b", re.IGNORECASE)
+_ASSERTION_RESET = re.compile(r"\b(?:but|however|nevertheless|yet)\b", re.IGNORECASE)
 
 
 def _interviewer(session: Session, utterance: Utterance) -> bool:
     return session.role_of(utterance.speaker_cluster) in _INTERVIEWER_ROLES
+
+
+def _has_third_party_attribution(text: str) -> bool:
+    return bool(
+        _THIRD_PARTY_ATTRIBUTION.search(text)
+        or _NAMED_THIRD_PARTY_ATTRIBUTION.search(text)
+    )
+
+
+def _adjacent_utterance(
+    session: Session, utterance_id: str, offset: int
+) -> Utterance | None:
+    """Return the immediately neighboring turn; do not bridge over other speakers."""
+    ordered = sorted(
+        session.utterances,
+        key=lambda item: (item.start_ms, item.end_ms, item.utterance_id),
+    )
+    index = next(
+        (
+            position
+            for position, utterance in enumerate(ordered)
+            if utterance.utterance_id == utterance_id
+        ),
+        None,
+    )
+    target = index + offset if index is not None else -1
+    return ordered[target] if 0 <= target < len(ordered) else None
+
+
+def _is_direct_report_span(text: str, start: int, end: int) -> bool:
+    """Return whether a span is asserted by the current speaker, not quoted/attributed."""
+    if any(
+        quoted.start() <= start and end <= quoted.end()
+        for quoted in _QUOTED_SPEECH.finditer(text)
+    ):
+        return False
+    if re.search(r"\btired\s*$", text[start:end], re.IGNORECASE) and (
+        _TIRED_OF_CONTINUATION.match(text[end:])
+    ):
+        return False
+    clause_start = (
+        max(text.rfind(mark, 0, start) for mark in (".", "?", "!", ";", "\n")) + 1
+    )
+    prefix = text[clause_start:start]
+    reset = list(_ASSERTION_RESET.finditer(prefix))
+    if reset:
+        prefix = prefix[reset[-1].end() :]
+    return not (
+        _has_third_party_attribution(prefix)
+        or _ECHO_ATTRIBUTION.search(prefix)
+        or _SOURCE_FRAMING.search(prefix)
+        or _INDIRECT_SELF_ATTRIBUTION.search(prefix)
+        or _DENIAL_OR_NONASSERTIVE_FRAMING.search(prefix)
+        or _CONDITIONAL_FRAMING.search(prefix)
+    )
+
+
+def is_direct_self_report(text: str, verbatim_quote: str) -> bool:
+    """Check that a grounded quote is not solely third-party attributed speech.
+
+    This is an attribution check, not a psychological or semantic inference. It is
+    public so manifest validation can apply the same boundary as rule-derived
+    interaction conditions.
+    """
+    if not verbatim_quote:
+        return False
+    occurrences: list[tuple[int, int]] = []
+    cursor = 0
+    while True:
+        start = text.find(verbatim_quote, cursor)
+        if start < 0:
+            break
+        occurrences.append((start, start + len(verbatim_quote)))
+        cursor = start + 1
+    for start, end in occurrences:
+        if not _is_direct_report_span(text, start, end):
+            continue
+        first_person = list(_FIRST_PERSON_REFERENCE.finditer(text, start, end))
+        direct_first_person = [
+            match
+            for match in first_person
+            if _is_direct_report_span(text, match.start(), match.end())
+        ]
+        quoted_speech = [
+            match
+            for match in _QUOTED_SPEECH.finditer(text)
+            if start <= match.start() and match.end() <= end
+        ]
+        if (first_person and not direct_first_person) or (
+            quoted_speech and not first_person
+        ):
+            continue
+        attribution = _has_third_party_attribution(text[start:end])
+        if not attribution:
+            return True
+        if direct_first_person:
+            return True
+    return False
+
+
+def _response_after(
+    session: Session,
+    trigger_utterance_id: str,
+    responses: list[SubjectResponse],
+) -> SubjectResponse | None:
+    """Return an adjacent response that is not attributed to a later question."""
+    utterance = _adjacent_utterance(session, trigger_utterance_id, 1)
+    if utterance is None:
+        return None
+    response_by_id = {response.utterance_id: response for response in responses}
+    response = response_by_id.get(utterance.utterance_id)
+    if response is None:
+        return None
+    linked_id = response.responds_to_utterance_id
+    return response if linked_id in {None, trigger_utterance_id} else None
+
+
+def _response_before(
+    session: Session,
+    trigger_utterance_id: str,
+    responses: list[SubjectResponse],
+) -> SubjectResponse | None:
+    """Return the adjacent preceding subject response for a formulation source."""
+    utterance = _adjacent_utterance(session, trigger_utterance_id, -1)
+    if utterance is None:
+        return None
+    response_by_id = {response.utterance_id: response for response in responses}
+    return response_by_id.get(utterance.utterance_id)
 
 
 def _normalized_words(text: str) -> str:
@@ -130,14 +292,17 @@ def _repair_sequences(
     )
     utterance_by_id = {item.utterance_id: item for item in utterances}
     question_by_id = {item.utterance_id: item for item in questions}
-    interviewer_turns = [item for item in utterances if _interviewer(session, item)]
     output: list[InteractionSequence] = []
     for response in responses:
         if not (_MISUNDERSTANDING & set(response.labels)):
             continue
         trigger = question_by_id.get(response.responds_to_utterance_id or "")
-        followup = _next_after(interviewer_turns, response.end_ms)
+        followup = _adjacent_utterance(session, response.utterance_id, 1)
         if not trigger or not isinstance(followup, Utterance):
+            continue
+        if not _interviewer(session, followup) or followup.start_ms < response.end_ms:
+            continue
+        if _response_after(session, trigger.utterance_id, responses) is not response:
             continue
         trigger_utterance = utterance_by_id.get(trigger.utterance_id)
         if trigger_utterance is None:
@@ -146,7 +311,7 @@ def _repair_sequences(
             _normalized_words(trigger_utterance.text), _normalized_words(followup.text)
         )
         unchanged = similarity >= float(cfg.settings["repetition_similarity_threshold"])
-        answer = _next_after(responses, followup.end_ms)
+        answer = _response_after(session, followup.utterance_id, responses)
         if isinstance(answer, SubjectResponse):
             unresolved = bool(_MISUNDERSTANDING & set(answer.labels))
             outcome = (
@@ -210,7 +375,6 @@ def _formulation_sequences(
         if InterviewerActLabel.FORMULATION in act.labels
     )
     output: list[InteractionSequence] = []
-    ordered_responses = sorted(responses, key=lambda item: (item.start_ms, item.end_ms))
     for utterance_id in sorted(
         candidate_ids,
         key=lambda item: (
@@ -220,11 +384,8 @@ def _formulation_sequences(
         formulation = utterance_by_id.get(utterance_id)
         if formulation is None:
             continue
-        sources = [
-            item for item in ordered_responses if item.end_ms <= formulation.start_ms
-        ]
-        source = sources[-1] if sources else None
-        answer = _next_after(ordered_responses, formulation.end_ms)
+        source = _response_before(session, formulation.utterance_id, responses)
+        answer = _response_after(session, formulation.utterance_id, responses)
         if not isinstance(source, SubjectResponse):
             continue
         if isinstance(answer, SubjectResponse):
@@ -292,12 +453,11 @@ def _challenge_sequences(
     acts: list[InterviewerAct],
 ) -> list[InteractionSequence]:
     utterance_by_id = {item.utterance_id: item for item in session.utterances}
-    ordered_responses = sorted(responses, key=lambda item: (item.start_ms, item.end_ms))
     output: list[InteractionSequence] = []
     for act in acts:
         if not (_CHALLENGE_ACTS & set(act.labels)):
             continue
-        answer = _next_after(ordered_responses, act.end_ms)
+        answer = _response_after(session, act.utterance_id, responses)
         if isinstance(answer, SubjectResponse):
             outcome = InteractionSequenceOutcome.RESPONDED
             response_id = answer.utterance_id
@@ -370,6 +530,7 @@ def _answer_change_sequences(
 
 
 def _memory_sequences(
+    session: Session,
     questions: list[QuestionAnalysis],
     responses: list[SubjectResponse],
     acts: list[InterviewerAct],
@@ -387,12 +548,11 @@ def _memory_sequences(
         for item in [*questions, *acts]
         if item.utterance_id in candidate_ids
     }
-    ordered_responses = sorted(responses, key=lambda item: (item.start_ms, item.end_ms))
     output: list[InteractionSequence] = []
     for utterance_id, trigger in sorted(
         starts.items(), key=lambda item: item[1].start_ms
     ):
-        answer = _next_after(ordered_responses, trigger.end_ms)
+        answer = _response_after(session, utterance_id, responses)
         response_id = (
             answer.utterance_id if isinstance(answer, SubjectResponse) else None
         )
@@ -436,8 +596,19 @@ def _explicit_conditions(
                 pattern = rule.get("pattern") if isinstance(rule, dict) else None
                 if not isinstance(pattern, str):
                     continue
-                match = re.search(pattern, utterance.text, re.IGNORECASE)
-                if not match:
+                match = next(
+                    (
+                        candidate
+                        for candidate in re.finditer(
+                            pattern, utterance.text, re.IGNORECASE
+                        )
+                        if _is_direct_report_span(
+                            utterance.text, candidate.start(), candidate.end()
+                        )
+                    ),
+                    None,
+                )
+                if match is None:
                     continue
                 category_name = str(rule.get("category", "COMPREHENSION_LANGUAGE"))
                 category = InteractionConditionCategory(category_name)
@@ -471,31 +642,53 @@ def _explicit_conditions(
 def _context_conditions(session: Session) -> list[InteractionCondition]:
     output: list[InteractionCondition] = []
     for factor in session.documented_context:
-        normalized = factor.kind.lower()
-        if any(
-            term in normalized for term in ("language", "interpreter", "comprehension")
-        ):
-            category = InteractionConditionCategory.COMPREHENSION_LANGUAGE
-        elif "memor" in normalized:
-            category = InteractionConditionCategory.MEMORY
-        elif any(
-            term in normalized for term in ("fatigue", "sleep", "pain", "medical")
-        ):
-            category = InteractionConditionCategory.PHYSICAL_CONTEXT
-        elif any(term in normalized for term in ("emotion", "anxiety", "fear", "state")):
-            category = InteractionConditionCategory.SELF_REPORTED_CONTEXT
+        if factor.source is ContextSource.SELF_REPORTED_ON_RECORD:
+            # The manifest can identify and quote an utterance, but its free-form
+            # ``kind`` and ``description`` are not evidence that the quote expresses
+            # that condition. Specific conditions are assigned only by the grounded
+            # transcript rules in ``_explicit_conditions`` above.
+            category = InteractionConditionCategory.OTHER
+            label = "DOCUMENTED_SELF_REPORT"
+            observable_basis = (
+                "Case metadata links this verbatim quote to a speaker self-report: "
+                f"{factor.verbatim_quote}"
+            )
+            can_conclude = (
+                "The linked utterance contains the quoted words; no specific condition "
+                "is assigned from the manifest's free-form label."
+            )
         else:
-            category = InteractionConditionCategory.SOCIAL_PRESSURE
+            normalized = factor.kind.lower()
+            if any(
+                term in normalized
+                for term in ("language", "interpreter", "comprehension")
+            ):
+                category = InteractionConditionCategory.COMPREHENSION_LANGUAGE
+            elif "memor" in normalized:
+                category = InteractionConditionCategory.MEMORY
+            elif any(
+                term in normalized for term in ("fatigue", "sleep", "pain", "medical")
+            ):
+                category = InteractionConditionCategory.PHYSICAL_CONTEXT
+            elif any(
+                term in normalized for term in ("emotion", "anxiety", "fear", "state")
+            ):
+                category = InteractionConditionCategory.SELF_REPORTED_CONTEXT
+            else:
+                category = InteractionConditionCategory.OTHER
+            label = f"DOCUMENTED_{factor.kind.upper()}"
+            observable_basis = f"Case metadata records: {factor.description}"
+            can_conclude = "The factor was supplied in case metadata."
         output.append(
             InteractionCondition(
                 category=category,
-                label=f"DOCUMENTED_{factor.kind.upper()}",
+                label=label,
                 start_ms=factor.start_ms or 0,
                 end_ms=factor.start_ms or 0,
                 utterance_ids=[factor.utterance_id] if factor.utterance_id else [],
                 verbatim_quote=factor.verbatim_quote,
-                observable_basis=f"Case metadata records: {factor.description}",
-                can_conclude="The factor was supplied in case metadata or linked to an on-record statement.",
+                observable_basis=observable_basis,
+                can_conclude=can_conclude,
                 cannot_conclude=(
                     "Metadata alone does not verify the factor, establish diagnosis or "
                     "causation, or show an effect on accuracy or truthfulness."
@@ -613,7 +806,7 @@ def analyze(
         *_formulation_sequences(session, questions, responses, acts),
         *_challenge_sequences(session, responses, acts),
         *_answer_change_sequences(responses),
-        *_memory_sequences(questions, responses, acts),
+        *_memory_sequences(session, questions, responses, acts),
     ]
     sequences.sort(
         key=lambda item: (
