@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from collections import Counter
 from datetime import datetime, timezone
 import re
 
@@ -45,21 +44,6 @@ def token_set_similarity(left: str, right: str) -> float:
     if not a or not b:
         return 0.0
     return 2.0 * len(a & b) / (len(a) + len(b))
-
-
-def trigram_similarity(left: str, right: str) -> float:
-    """Compute Dice similarity over normalized character trigrams (Basis: contamination-adoption)."""
-    def grams(value: str) -> Counter[str]:
-        value = f"  {normalize_text(value)}  "
-        return Counter(value[index:index + 3] for index in range(max(0, len(value) - 2)))
-
-    a, b = grams(left), grams(right)
-    if not a and not b:
-        return 1.0
-    denominator = sum(a.values()) + sum(b.values())
-    if not denominator:
-        return 1.0
-    return 2.0 * sum((a & b).values()) / denominator
 
 
 def sentences(text: str) -> list[str]:
