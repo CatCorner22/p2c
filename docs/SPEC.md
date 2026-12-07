@@ -172,7 +172,7 @@ repetitions (`justified_by_new_evidence: bool`).
 
 **Fact provenance:** for each fact node record `first_appearance` (speaker, ms, form),
 `subject_first_independent_statement`, `present_in_prior_free_narrative`,
-`wording_similarity_to_interviewer` (token-set + trigram similarity), and
+`wording_similarity_to_interviewer` (token-set similarity), and
 `independent_corroboration`. Emit `INTERVIEWER_ORIGINATED` when the interviewer states
 the fact first and the subject later adopts it with high wording similarity.
 

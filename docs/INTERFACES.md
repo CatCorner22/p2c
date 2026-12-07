@@ -140,7 +140,7 @@ def render_json(result: AnalysisResult) -> str      # guardrail-validated before
 * Timestamps are integer milliseconds from session start. Format for display:
   `[HH:MM:SS.mmm]` via `p2c.util.fmt_ts`.
 * `p2c/util.py` holds shared helpers: `fmt_ts`, `normalize_text`, `content_words`,
-  `token_set_similarity`, `trigram_similarity`, `sentences`, `now_utc_iso`.
+  `token_set_similarity`, `sentences`, `now_utc_iso`.
 * Roles: an utterance is an interviewer turn when
   `session.role_of(cluster) in {INTERVIEWER, SECOND_INTERVIEWER}`; a subject turn when
   role is `SUBJECT`. Unknown roles are analyzed for integrity only and excluded from
