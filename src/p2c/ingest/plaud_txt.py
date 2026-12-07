@@ -155,6 +155,3 @@ def parse(path: str | Path) -> tuple[list[Utterance], list[Speaker], dict[str, A
         "format": "txt", "speaker_labels_present": labels_present, "timestamps_present": timestamps_present,
         "line_count": len(lines), "warnings": warnings,
     }
-
-
-parse_txt = parse
