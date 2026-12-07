@@ -1,43 +1,14 @@
 from __future__ import annotations
 
-import re
-from dataclasses import dataclass
-from pathlib import Path
-
 import pytest
-import yaml
 
 from p2c.models import QuestionType, Session, Speaker, SpeakerRole, Utterance
-
-try:
-    from p2c.config import EngineConfig, load_config
-except ImportError:  # Standalone fallback while parallel config work is unavailable.
-    @dataclass
-    class EngineConfig:  # type: ignore[no-redef]
-        taxonomy: dict
-        settings: dict
-        thresholds: dict
-        indices: dict
-        critical_tokens: dict
-        red_flags: dict
-        policy_pack: dict | None
-        config_dir: Path
-        def rules(self, section: str, label: str) -> list[dict]:
-            return self.taxonomy.get(section, {}).get(label, [])
-        def compiled(self, section: str) -> dict:
-            return {key: [(r["id"], re.compile(r["pattern"], re.IGNORECASE)) for r in value if "pattern" in r]
-                    for key, value in self.taxonomy.get(section, {}).items()}
-    load_config = None
-
+from p2c.config import EngineConfig, load_config
 from p2c.questions import classify
 
 
 def _cfg() -> EngineConfig:
-    if load_config is not None:
-        return load_config()
-    data = yaml.safe_load((Path(__file__).parents[1] / "config/taxonomy.yaml").read_text())
-    return EngineConfig(data, data["settings"], data["thresholds"], data["indices"],
-                        data["critical_tokens"], data["red_flags"], None, Path("config"))
+    return load_config()
 
 
 def _session(*texts: str) -> Session:
