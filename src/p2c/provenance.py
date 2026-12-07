@@ -20,7 +20,7 @@ def _record_anchors(text: str) -> set[str]:
 
 def _form(utterance_id: str, role: SpeakerRole, questions: dict[str, QuestionAnalysis], acts: dict[str, object]) -> str:
     if role is SpeakerRole.SUBJECT:
-        return "free_narrative" if False else "direct_answer"
+        return "direct_answer"
     question = questions.get(utterance_id)
     if question:
         if QuestionType.LEADING in question.question_types: return "leading_question"
