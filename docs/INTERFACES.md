@@ -29,7 +29,6 @@ PROHIBITED_KEYS: frozenset[str]          # deception_score, credibility_score, .
 DISCLAIMER: str                          # standing methodological limitations notice
 class GuardrailViolation(Exception): ...
 def validate_payload(payload: Any, path: str = "$") -> None       # raises GuardrailViolation
-def neutralize_prompt_injection(text: str) -> str                 # returns fenced, escaped text
 def assert_identity_reportable(speaker: Speaker) -> None
 
 # p2c/ingest/__init__.py
