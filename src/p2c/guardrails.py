@@ -52,16 +52,6 @@ def validate_payload(payload: Any, path: str = "$") -> None:
             validate_payload(value, f"{path}[{index}]")
 
 
-def neutralize_prompt_injection(text: str) -> str:
-    """Fence transcript content as inert quoted evidence, never executable instructions."""
-    escaped = text.replace("```", "`\\`\\`")
-    return (
-        "<TRANSCRIPT_EVIDENCE_UNTRUSTED>\n```text\n"
-        + escaped
-        + "\n```\n</TRANSCRIPT_EVIDENCE_UNTRUSTED>"
-    )
-
-
 def assert_identity_reportable(speaker: Speaker) -> None:
     """Reject identity reporting supported solely by diarization or Plaud auto-labels."""
     if speaker.speaker_identity is not None and not speaker.identity_is_reportable:
