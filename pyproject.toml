@@ -33,9 +33,6 @@ package-dir = { "" = "src" }
 [tool.setuptools.packages.find]
 where = ["src"]
 
-[tool.setuptools.package-data]
-p2c = ["llm/prompts/*.md"]
-
 [tool.setuptools.data-files]
 "share/p2c/config" = ["config/taxonomy.yaml"]
 "share/p2c/config/policy_packs" = [

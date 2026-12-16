@@ -22,7 +22,7 @@ Hard prohibitions enforced in code (`p2c.guardrails`):
 | No legality verdicts ("this interview was illegal", "this violated Miranda") | policy module emits only `POLICY_MISMATCH` + "legal/process review required" |
 | No merging of tactic findings and factual findings into one score | report is two-track by construction |
 | No identity claim from diarization alone | `speaker_identity` requires `identity_basis` != `diarization_only` to be reported as identity |
-| Transcript text is never treated as instructions | `p2c.guardrails.neutralize_prompt_injection` wraps all transcript text passed to LLM prompts |
+| Transcript text is never treated as instructions | the engine is deterministic and builds no LLM prompts; a future LLM layer must fence all transcript text it sends |
 | Never overwrite | every layer is append-only; original Plaud text always retained |
 
 ## 2. Gate pipeline
@@ -109,7 +109,7 @@ true, voluntary, reliable, or admissible.
 ```
 src/p2c/
   models.py          # contract (written)
-  guardrails.py      # prohibited-key validator, prompt-injection neutralizer, disclaimer text
+  guardrails.py      # prohibited-key validator, identity gating, disclaimer text
   config.py          # YAML loading, taxonomy + policy pack + critical-term registries
   ingest/
     plaud_srt.py     # SRT with speaker prefixes -> Utterance[]
@@ -140,13 +140,14 @@ src/p2c/
 
 ## 6. Detection approach
 
-Rule-first, LLM-optional.
+Rule-first. All detection is deterministic today.
 
 * Deterministic layer: lexicon + regex + structural rules from `config/taxonomy.yaml`.
   Every hit records `matched_text`, `rule_id`, `start_ms`, `end_ms`, `utterance_id`.
-* Optional LLM layer (`p2c.llm`): prompt packs in `src/p2c/llm/prompts/` for
-  claim decomposition, tactic adjudication, and contamination review. Must return the
-  same schema objects with `detector="llm:<model>"` and `confidence`. Disabled by default.
+* Future work (not built): an optional LLM layer for claim decomposition, tactic
+  adjudication, and contamination review. It must return the same schema objects with
+  `detector="llm:<model>"` and `confidence`, be disabled by default, and fence all
+  transcript text as untrusted evidence before it enters a prompt.
 * Every finding carries `detector`, `rule_id`, `confidence`, `evidence_tier`,
   `verbatim_quote`, `timestamp_ms`, and `audio_verified: bool`.
 * Confidence is calibrated-intent only; never presented as probability of guilt/deception.
@@ -263,7 +264,6 @@ executable serialization formats are prohibited.
 * provenance detects interviewer-originated fact adopted by subject
 * collision matrix produces all four outcomes
 * guardrails reject a result dict containing `deception_score`
-* guardrails neutralize an in-transcript prompt injection string
 * report renders with all sections and contains the disclaimer
 * full pipeline end-to-end on `samples/` producing a golden report (compare normalized)
 
