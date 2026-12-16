@@ -51,3 +51,27 @@ def test_cli_ingest_analyze_report_verify(tmp_path):
     )
     with pytest.raises(ValueError, match="byte-size mismatch"):
         main(["verify", "--case", str(root)])
+
+
+def test_cli_rejects_pre_manifest_case_layout(tmp_path):
+    root = tmp_path / "case"
+    sample = Path("samples/case_demo")
+    assert (
+        main(
+            [
+                "ingest",
+                "--transcript",
+                str(sample / "plaud_transcript.srt"),
+                "--out",
+                str(root),
+            ]
+        )
+        == 0
+    )
+    auto = root / "layers" / "20_auto"
+    auto.mkdir(parents=True, exist_ok=True)
+    (auto / "annotations.json").write_text("{}", encoding="utf-8")
+    with pytest.raises(ValueError, match="Pre-manifest case layout is unsupported"):
+        main(["verify", "--case", str(root)])
+    with pytest.raises(ValueError, match="Pre-manifest case layout is unsupported"):
+        main(["report", "--case", str(root)])

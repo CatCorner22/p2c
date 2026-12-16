@@ -57,11 +57,11 @@ def _parser() -> argparse.ArgumentParser:
 
 def _analysis_paths(case: str | Path) -> list[Path]:
     root = Path(case).expanduser().resolve() / "layers" / "20_auto"
-    paths = sorted(root.glob("*/annotations.json"))
-    legacy_json = root / "annotations.json"
-    if legacy_json.is_file():
-        paths.append(legacy_json)
-    return paths
+    if (root / "annotations.json").is_file():
+        raise ValueError(
+            f"Pre-manifest case layout is unsupported: {root / 'annotations.json'}"
+        )
+    return sorted(root.glob("*/annotations.json"))
 
 
 def _latest_analysis(case: str | Path) -> Path:
