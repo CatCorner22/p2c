@@ -269,7 +269,7 @@ executable serialization formats are prohibited.
 
 ## 11. Style
 
-Python 3.11+, standard library plus `pyyaml` only for core (optional extras:
-`rapidfuzz`, `openai-whisper`). Type hints everywhere, dataclasses, no global state,
+Python 3.11+, standard library plus `pyyaml` only for core (optional extra:
+`openai-whisper`). Type hints everywhere, dataclasses, no global state,
 docstrings citing the research basis for each detector rule
 (`docs/RESEARCH_BASIS.md` anchors).

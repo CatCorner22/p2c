@@ -21,7 +21,6 @@ dev = [
     "ruff>=0.6",
     "types-PyYAML>=6.0",
 ]
-fuzzy = ["rapidfuzz>=3.0"]
 asr = ["openai-whisper>=20231117"]
 
 [project.scripts]
