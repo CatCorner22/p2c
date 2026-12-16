@@ -191,10 +191,12 @@ def _phase_spans(acts: list[InterviewerAct], duration_ms: int) -> list[PhaseSpan
     if not ordered:
         return [PhaseSpan(InterviewPhase.ORIENTATION, 0, duration_ms, "event-driven phase coding")]
     spans: list[PhaseSpan] = []
-    current = ordered[0].phase or InterviewPhase.INTRODUCTORY
+    current = ordered[0].phase
+    assert current is not None
     start = 0
     for act in ordered[1:]:
-        phase = act.phase or current
+        phase = act.phase
+        assert phase is not None
         if phase != current:
             spans.append(PhaseSpan(current, start, act.start_ms, "event-driven phase coding"))
             current, start = phase, act.start_ms
