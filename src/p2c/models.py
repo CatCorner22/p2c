@@ -804,7 +804,3 @@ class AnalysisResult:
             if metric.name == name:
                 return metric
         return None
-
-    @property
-    def blocked_gates(self) -> list[GateResult]:
-        return [g for g in self.gates if g.blocked]
