@@ -72,6 +72,3 @@ def parse(path: str | Path) -> tuple[list[Utterance], list[Speaker], dict[str, A
         "line_count": len(raw.splitlines()), "warnings": warnings,
     }
     return utterances, list(speakers.values()), provenance
-
-
-parse_srt = parse

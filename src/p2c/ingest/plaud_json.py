@@ -89,6 +89,3 @@ def parse(path: str | Path) -> tuple[list[Utterance], list[Speaker], dict[str, A
         "format": "json", "speaker_labels_present": labels, "timestamps_present": times,
         "line_count": len(raw.splitlines()), "warnings": warnings,
     }
-
-
-parse_json = parse
