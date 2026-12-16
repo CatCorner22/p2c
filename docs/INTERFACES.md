@@ -13,7 +13,6 @@ class EngineConfig:
     thresholds: dict[str, Any]      # taxonomy["thresholds"]
     indices: dict[str, Any]         # taxonomy["indices"]
     critical_tokens: dict[str, Any]
-    red_flags: dict[str, Any]
     policy_pack: dict[str, Any] | None
     config_dir: Path
     def snapshot(self) -> dict[str, Any]: ...

@@ -598,34 +598,6 @@ indices:
       break_pressure: 0.5
     caveat: "A high score is not a finding of legal coercion. Components are primary."
 
-# ---------------------------------------------------------------------------
-# Red-flag routing
-# ---------------------------------------------------------------------------
-red_flags:
-  CRITICAL_FACTUAL_INTEGRITY:
-    triggers: [NEGATION_DISCREPANCY, SPEAKER_ATTRIBUTION_ON_ADMISSION, HALLUCINATION_CANDIDATE,
-               OMITTED_PROCESS_REQUEST, NUMBER_MONEY_DATE_DISCREPANCY, NAME_DISCREPANCY]
-    behavior: "Force audio review before any downstream summary or quotation."
-  CRITICAL_PROCESS:
-    triggers: [EXPLICIT_THREAT, EXPLICIT_PROMISE, JOB_LOSS_THREAT,
-               LAW_ENFORCEMENT_REFERRAL_THREAT, FAMILY_THIRD_PARTY_THREAT,
-               REPRESENTATION_REQUEST_UNHONORED, BREAK_REQUEST_DENIED,
-               EXIT_REQUEST_UNHONORED, DEPRIVATION_REFERENCE, POLICY_MISMATCH]
-    behavior: "Timestamp plus verbatim excerpt plus mandatory human review."
-  HIGH_INVESTIGATIVE:
-    triggers: [EVIDENCE_CONTRADICTION, INTERVIEWER_ORIGINATED_FACT, DENIAL_INTERRUPTION,
-               REPEATED_PRESSURE_AFTER_DENIAL, PREMATURE_ESCALATION,
-               POST_CONFRONTATION_ADMISSION, UNEXAMINED_EVIDENCE, ACCOUNT_CHANGE]
-    behavior: "Show source and surrounding context windows."
-  MODERATE_INTERACTIONAL:
-    triggers: [LEADING_QUESTION_DENSITY, QUESTION_STACKING, HIGH_INTERRUPTION_RATE,
-               CLOSED_QUESTION_DOMINANCE, MINIMIZATION, MAXIMIZATION, TOPIC_CHURN,
-               LOW_VERIFIABILITY_PROMPTING]
-    behavior: "Pattern report. Not a misconduct conclusion."
-  RESEARCH_ONLY:
-    triggers: [RESPONSE_LATENCY_Z, HEDGING_DENSITY, SPEECH_RATE_SHIFT, PAUSE_PROFILE]
-    behavior: "Excluded from red-flag surfaces. Heavily caveated if displayed at all."
-
 thresholds:
   leading_question_density_flag: 0.15
   stacking_rate_flag: 0.10
@@ -633,4 +605,3 @@ thresholds:
   closed_question_dominance_flag: 0.70
   repeated_proposition_flag: 3
   topic_churn_flag: 0.35
-  interviewer_talk_share_flag: 0.60

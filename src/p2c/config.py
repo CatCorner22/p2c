@@ -21,7 +21,6 @@ class EngineConfig:
     thresholds: dict[str, Any]
     indices: dict[str, Any]
     critical_tokens: dict[str, Any]
-    red_flags: dict[str, Any]
     policy_pack: dict[str, Any] | None
     config_dir: Path
     config_files: list[Path] = field(default_factory=list)
@@ -161,7 +160,6 @@ def load_config(
         thresholds=dict(taxonomy.get("thresholds", {})),
         indices=dict(taxonomy.get("indices", {})),
         critical_tokens=dict(taxonomy.get("critical_tokens", {})),
-        red_flags=dict(taxonomy.get("red_flags", {})),
         policy_pack=selected,
         config_dir=base,
         config_files=config_files,

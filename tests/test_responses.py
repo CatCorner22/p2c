@@ -1,35 +1,13 @@
 from __future__ import annotations
 
-import re
-from dataclasses import dataclass
-from pathlib import Path
-
-import yaml
-
 from p2c.models import Session, Speaker, SpeakerRole, SubjectResponseLabel, Utterance
-
-try:
-    from p2c.config import EngineConfig, load_config
-except ImportError:
-    @dataclass
-    class EngineConfig:  # type: ignore[no-redef]
-        taxonomy: dict; settings: dict; thresholds: dict; indices: dict
-        critical_tokens: dict; red_flags: dict; policy_pack: dict | None; config_dir: Path
-        def rules(self, s: str, l: str) -> list[dict]: return self.taxonomy.get(s, {}).get(l, [])
-        def compiled(self, s: str) -> dict:
-            return {k: [(r["id"], re.compile(r["pattern"], re.IGNORECASE)) for r in v if "pattern" in r]
-                    for k, v in self.taxonomy.get(s, {}).items()}
-    load_config = None
+from p2c.config import EngineConfig, load_config
 from p2c.questions import classify as questions
 from p2c.responses import classify
 
 
 def _cfg() -> EngineConfig:
-    if load_config is not None:
-        return load_config()
-    d = yaml.safe_load((Path(__file__).parents[1] / "config/taxonomy.yaml").read_text())
-    return EngineConfig(d, d["settings"], d["thresholds"], d["indices"], d["critical_tokens"],
-                        d["red_flags"], None, Path("config"))
+    return load_config()
 
 
 def test_acquiescence_attribution_latency_and_nonresponsive() -> None:
